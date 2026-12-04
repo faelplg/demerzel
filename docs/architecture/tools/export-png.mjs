@@ -41,16 +41,24 @@ function escapeHtml(value) {
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 }
 
-function keyHtml(boundaryLabel) {
+// Every boundary notation entry of the view, outer system first; labels come from model.c4.
+function boundaryLabels(view) {
+  return (view.notation?.nodes ?? [])
+    .filter(entry => entry.color === theme.group.color)
+    .sort((a, b) => Number(b.kinds.includes('system')) - Number(a.kinds.includes('system')))
+    .map(entry => entry.title);
+}
+
+function keyHtml(labels) {
   const relationships = Object.entries(theme.relationships).map(([kind, rel]) => `
     <div class="entry" data-kind="${escapeHtml(kind)}">
       <span class="sample" style="color:${escapeHtml(rel.line.hex)}">${escapeHtml(rel.sample)}</span>
       <span>${escapeHtml(rel.notation)}</span>
     </div>`).join('');
-  const boundary = boundaryLabel ? `
+  const boundary = labels.length ? `<div class="boundaries">${labels.map(label => `
     <div class="entry boundary">
-      <span class="boundary-sample"></span><span>${escapeHtml(boundaryLabel)}</span>
-    </div>` : '';
+      <span class="boundary-sample"></span><span>${escapeHtml(label)}</span>
+    </div>`).join('')}</div>` : '';
   return `<!doctype html><html lang="en"><meta charset="utf-8"><title>Diagram key</title>
     <style>${fonts}
       * { box-sizing: border-box; }
@@ -60,7 +68,8 @@ function keyHtml(boundaryLabel) {
       h2 { margin: 0 0 12px; font-size: 30px; font-weight: 600; }
       .entry { display: flex; gap: 20px; align-items: center; margin-top: 8px; }
       .sample { width: 140px; flex-shrink: 0; font-family: monospace; letter-spacing: 2px; }
-      .boundary { margin: 0 0 20px; }
+      .boundaries { margin-bottom: 20px; }
+      .boundary { margin: 0 0 8px; }
       .boundary-sample { display: block; width: 140px; height: 40px; flex-shrink: 0;
         border: 3px ${theme.group.border} ${theme.group.stroke.hex};
         background: color-mix(in srgb, ${theme.group.stroke.hex} ${theme.group.opacity}%, transparent); }
@@ -87,12 +96,11 @@ try {
     const source = join(rawDirectory, 'demerzel-current', `${view.id}.png`);
     // Width from IHDR; the Python post-step validates the complete PNG.
     const width = readFileSync(source).readUInt32BE(16);
-    const boundaryNode = view.nodes.find(node => node.color === theme.group.color && node.children?.length > 0);
-    const boundaryLabel = boundaryNode ? (boundaryNode.id === 'demerzel' ? theme.group.notation : 'Container boundary (Core modules)') : null;
+    const labels = boundaryLabels(view);
     const page = await browser.newPage({ viewport: { width, height: 1024 }, deviceScaleFactor: 1 });
     const strip = join(temporary, `${view.id}-key.png`);
     try {
-      await page.setContent(keyHtml(boundaryLabel));
+      await page.setContent(keyHtml(labels));
       await page.evaluate(() => document.fonts.ready);
       await page.locator('main').screenshot({ path: strip, omitBackground: false, animations: 'disabled' });
     } finally {
@@ -102,7 +110,7 @@ try {
     run('python3', [python, source, destination, '--theme', themePath, '--append', strip]);
     // Independent re-read after the post-step. Never report unchecked output.
     run('python3', [python, destination, '--check']);
-    console.log(`${view.id}: generated key in appended strip; boundary=${boundaryLabel}`);
+    console.log(`${view.id}: generated key in appended strip; boundaries=${labels.length ? labels.join(' | ') : 'none'}`);
   }
   const alternatives = readFileSync(join(root, 'docs/architecture/generated/text-alternatives.md'), 'utf8');
   const sections = views.map(view => `<section><h2>${escapeHtml(view.title)}</h2><img src="${escapeHtml(view.id)}.png" alt="${escapeHtml(view.title)}; full text alternative below"><h3>Text alternative and legend</h3><pre>${escapeHtml(alternatives.split('\n# ').find(section => section.startsWith(view.title + '\n')) ?? alternatives)}</pre></section>`).join('');

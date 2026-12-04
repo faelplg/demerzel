@@ -24,6 +24,12 @@ for (let i = 1; i <= 6; i++) {
 const boundary = views.containers.nodes.find((node: { id: string }) => node.id === 'demerzel');
 assert(boundary?.children.length && boundary.color === 'boundary' && boundary.style.border === 'dashed' && boundary.style.opacity === 15, 'Missing dashed system boundary');
 assert(views.containers.notation.nodes.some((entry: { title: string }) => entry.title === 'System boundary (dashed group)'), 'Missing shared boundary notation');
+type NotationEntry = { title: string; color: string; kinds: string[] };
+const coreBoundary = views.core_components.nodes.find((node: { id: string }) => node.id === 'demerzel.core');
+assert(coreBoundary?.children.length && coreBoundary.color === 'boundary' && coreBoundary.style.border === 'dashed' && coreBoundary.style.opacity === 15, 'Missing dashed Core container boundary');
+const coreKey = (views.core_components.notation?.nodes ?? []).filter((entry: NotationEntry) => entry.color === 'boundary');
+assert(coreKey.some((entry: NotationEntry) => entry.kinds.includes('container') && entry.title.startsWith('Container boundary')), 'core_components lacks the Core container-boundary notation entry');
+assert(coreKey.some((entry: NotationEntry) => entry.kinds.includes('system') && entry.title === 'System boundary (dashed group)'), 'core_components lacks the system-boundary notation entry');
 for (const view of Object.values(views) as any[]) {
   if (!view.nodes.length) continue;
   assert(view.notation?.nodes.length, `${view.id} has no legend`);

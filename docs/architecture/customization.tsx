@@ -19,14 +19,16 @@ function BoundarySample({ width = 64, height = 28 }) {
 export default defineCustomComponents(({ wrap }) => ({
   LikeC4Diagram: wrap(({ Original, children, style, ...props }) => {
     const isExport = props.className?.split(' ').includes('likec4-static-view');
-    const boundaryNode = props.view.nodes.find(node => node.color === theme.group.color && node.children?.length > 0);
-    const hasBoundary = Boolean(boundaryNode);
-    const boundaryLabel = boundaryNode?.id === 'demerzel' ? theme.group.notation : 'Container boundary (Core modules)';
+    // Every boundary notation entry of the view, outer system first; labels come from model.c4.
+    const boundaryLabels = (props.view.notation?.nodes ?? [])
+      .filter(entry => entry.color === theme.group.color)
+      .sort((a, b) => Number(b.kinds.includes('system')) - Number(a.kinds.includes('system')))
+      .map(entry => entry.title);
     return (
       <Original
         {...props}
         background="solid"
-        fitViewPadding={isExport ? props.fitViewPadding : { top: 32, right: 32, bottom: hasBoundary ? 260 : 200, left: 32 }}
+        fitViewPadding={isExport ? props.fitViewPadding : { top: 32, right: 32, bottom: 200 + 60 * boundaryLabels.length, left: 32 }}
         style={{
           ...style,
           '--dz-steel': theme.group.stroke.hex,
@@ -45,9 +47,11 @@ export default defineCustomComponents(({ wrap }) => ({
           padding: 16, background: theme.legendPanel.hex, color: theme.legendText.hex,
           fontSize: 14, lineHeight: 1.6, pointerEvents: 'none',
         }}>
-          {hasBoundary && <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <BoundarySample /> {boundaryLabel}
-          </div>}
+          {boundaryLabels.map(label => (
+            <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <BoundarySample /> {label}
+            </div>
+          ))}
           <strong>Relationship key</strong>
           {Object.entries(theme.relationships).map(([kind, rel]) => (
             <div key={kind}>

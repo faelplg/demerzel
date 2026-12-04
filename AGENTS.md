@@ -54,6 +54,9 @@ O check de drift cobre `src/cli.ts`, `src/cli/`, `src/core/`, `src/herdr/` e
 `src/radiant/`. Para uma mudança sem impacto arquitetural, um commit do PR pode
 trazer o trailer `Architecture-Drift: skip - <motivo não vazio>`, separado do
 corpo por uma linha em branco. Exemplo: `Architecture-Drift: skip - comments only`.
-Sem motivo, ou fora dos trailers do commit, a exceção não vale. Validação,
+Sem motivo, ou fora dos trailers do commit, a exceção não vale. O trailer
+vale para o PR inteiro: um único commit com ele isenta do check de drift todas
+as mudanças mapeadas do PR, inclusive as de outros commits. Use-o só quando
+nenhum commit do PR afeta a arquitetura. Validação,
 tema fixado, alternativas de texto e export de PNG estão documentados ali.
 <!-- radiant:end -->

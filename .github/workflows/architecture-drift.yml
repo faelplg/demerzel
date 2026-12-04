@@ -26,13 +26,30 @@ jobs:
       - name: Test PR drift decisions
         run: .github/tests/architecture-drift.test.sh
       - name: Check PR drift
-        run: bun .github/scripts/architecture-drift.ts "$BASE_SHA" "$HEAD_SHA"
+        # Run the base branch's checker so a PR cannot weaken its own gate. The
+        # head copy is used only while the base does not contain it yet.
+        run: |
+          checker="$RUNNER_TEMP/architecture-drift.ts"
+          if git cat-file -e "$BASE_SHA:.github/scripts/architecture-drift.ts" 2>/dev/null; then
+            git show "$BASE_SHA:.github/scripts/architecture-drift.ts" > "$checker"
+            echo "Using the base branch's architecture-drift.ts"
+          else
+            cp .github/scripts/architecture-drift.ts "$checker"
+            echo "Base has no architecture-drift.ts yet; using the head copy"
+          fi
+          bun "$checker" "$BASE_SHA" "$HEAD_SHA"
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       - id: pin
         name: Read architecture standard pin
-        run: echo "revision=$(bun -e 'console.log(require("./docs/architecture/.architecture-systems.json").architecture_systems_revision)')" >> "$GITHUB_OUTPUT"
+        run: |
+          revision=$(bun -e 'console.log(require("./docs/architecture/.architecture-systems.json").architecture_systems_revision)')
+          if [[ ! "$revision" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::architecture_systems_revision must be a 40-character lowercase hex commit SHA"
+            exit 1
+          fi
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: faelplg/architecture-systems

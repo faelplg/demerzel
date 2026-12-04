@@ -17,7 +17,7 @@ not independent visual acceptance.
 | --- | --- | --- |
 | AC1 | Pass | `model.c4` validates with LikeC4 1.61.1; generated shared specification and config are byte-identical to the pinned standard |
 | AC2 | Pass | Nine views: context `index`, `containers`, `core_components`, six dynamic views; exported parent systems are dashed boundary/15%; external labels and outlines checked |
-| AC3 | Pass | UC-DMZ-01 through UC-DMZ-06, 68 steps in JSON flow order, zero untyped steps; a removed step kind is rejected by `check-model.ts` |
+| AC3 | Pass | UC-DMZ-01 through UC-DMZ-06, 71 steps in JSON flow order, zero untyped steps; a removed step kind is rejected by `check-model.ts` |
 | AC4 | Pass | README state-provenance table links CLI render, Core status/observe, TaskView and task types; ADR-0001 records shared theme consumption |
 | AC5 | Pass | Root AGENTS.md points to `docs/architecture/`, requires UC citations and same-PR model updates, and documents reasoned skip trailers |
 | AC6 | Pass | Executable drift test covers every mapped tree, mapped+architecture, docs-only, unmapped, valid skip, missing/empty reason, body-text spoof, net unmapped change, rename and unavailable history |
@@ -58,7 +58,7 @@ ARCHITECTURE_SYSTEMS_ROOT=/private/tmp/demerzel72-pins/architecture-systems \
 
 ARCHITECTURE_SYSTEMS_ROOT=/private/tmp/demerzel72-pins/architecture-systems \
   docs/architecture/tools/text-alternatives.sh --check
-# exit 0: six use cases and 68 typed steps; text alternatives current
+# exit 0: six use cases and 71 typed steps; text alternatives current
 
 git diff --check
 # exit 0

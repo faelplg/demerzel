@@ -214,7 +214,14 @@ The [consumption ADR](adr-0001-theme-consumption.md) records the mechanism and
 upstream decisions. `.github/workflows/architecture-drift.yml` adds a separate
 PR job; the existing check workflow and `bun run check` contract are unchanged.
 Mapped source requires a same-PR architecture change unless a commit in that PR
-has the documented reasoned skip trailer (see root AGENTS.md).
+has the documented reasoned skip trailer (see root AGENTS.md). The skip is
+PR-wide: one valid `Architecture-Drift: skip - <reason>` trailer on any commit
+exempts every mapped change in the PR, including changes made by other commits.
+Use it only when no commit in the PR affects the architecture. The drift step
+runs the base branch's copy of `.github/scripts/architecture-drift.ts`, so a PR
+cannot weaken its own gate; the head copy is used only while the base does not
+contain the script yet. The workflow also refuses a manifest pin that is not a
+40-character lowercase hex commit SHA before checking out the standard.
 
 ## Risks and acceptance limits
 
