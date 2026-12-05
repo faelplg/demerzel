@@ -26,6 +26,12 @@ The [Frame](docs/project/FRAME.md) has the intent and the boundaries, the
 [Plan](docs/project/PLAN.md) what comes next. They are in Portuguese for now
 ([#40](https://github.com/faelplg/demerzel/issues/40)).
 
+In the Radiant family, Demerzel is the judgment-free executor: it dispatches
+the units the orchestrator asks for and reads routing policy and harness facts
+from Radiant. See Radiant's
+[ADR-0007](https://github.com/faelplg/radiant/blob/main/docs/adrs/ADR-0007-family-boundary.md)
+for the family boundary.
+
 ## Requirements
 
 - macOS or Linux
