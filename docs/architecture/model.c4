@@ -184,7 +184,7 @@ views {
     demerzel.core .data-flow demerzel.registryStore 'record launched and request_sent'
     demerzel.core .data-flow demerzel.cli 'TaskView and exit 0 for confirmed success'
     demerzel.cli .data-flow orchestrator 'JSON envelope or short text'
-    autoLayout LeftRight 280 100
+    autoLayout LeftRight 280 100 spline
   }
   dynamic view uc_dmz_02 {
     title 'UC-DMZ-02 - read status and wait for a task'
