@@ -175,24 +175,27 @@ Successful Codex example; Claude Code uses the same prepared worktree through it
 
 1. `orchestrator` → `demerzel.cli` [sync, solid, normal]: dispatch unit ID and chosen rule
 2. `demerzel.cli` → `demerzel.radiantIntegration` [sync, solid, normal]: prepareDispatch: validate and resolve unit
-3. `demerzel.radiantIntegration` → `radiant` [sync, solid, normal]: pin gate, units, routing and catalog
-4. `radiant` → `demerzel.radiantIntegration` [data-flow, dashed, crow]: validated pin, units and routing
-5. `demerzel.radiantIntegration` → `git` [sync, solid, normal]: read committed base map and contract; check report ignore
-6. `demerzel.radiantIntegration` → `demerzel.cli` [data-flow, dashed, crow]: resolved Task and provenance
-7. `demerzel.cli` → `demerzel.core` [sync, solid, normal]: dispatch resolved Task
-8. `demerzel.core` → `demerzel.herdrBackend` [sync, solid, normal]: probe, snapshot and resolve existing workspace
-9. `demerzel.core` → `demerzel.registryStore` [data-flow, dashed, crow]: after refusals: record decision then launching under locks
-10. `demerzel.core` → `git` [sync, solid, normal]: create branch and worktree at validated base
-11. `demerzel.core` → `demerzel.registryStore` [data-flow, dashed, crow]: when preparation is configured: record prepare-started, release project lock
-12. `demerzel.core` → `git` [sync, solid, normal]: when preparation is configured: after committed argv runs in worktree under task lock, check branch and HEAD identity
-13. `demerzel.core` → `demerzel.registryStore` [data-flow, dashed, crow]: when preparation is configured: retake project lock, record results and prepared
-14. `demerzel.core` → `demerzel.herdrBackend` [sync, solid, normal]: launch, record resources and send request
-15. `demerzel.herdrBackend` → `herdr` [sync, solid, normal]: create unit tab and start Codex; prompt until working or blocked
-16. `herdr` → `codex` [async, dotted, open]: start harness and deliver pointer-only request
-17. `herdr` → `demerzel.herdrBackend` [data-flow, dashed, crow]: confirmed resource IDs and prompt outcome
-18. `demerzel.core` → `demerzel.registryStore` [data-flow, dashed, crow]: record launched and request_sent
-19. `demerzel.core` → `demerzel.cli` [data-flow, dashed, crow]: TaskView and exit 0 for confirmed success
-20. `demerzel.cli` → `orchestrator` [data-flow, dashed, crow]: JSON envelope or short text
+3. `demerzel.radiantIntegration` → `radiant` [sync, solid, normal]: pin gate on caller checkout
+4. `radiant` → `demerzel.radiantIntegration` [data-flow, dashed, crow]: validated pin
+5. `demerzel.radiantIntegration` → `git` [sync, solid, normal]: resolve base; read committed base map and contract
+6. `demerzel.radiantIntegration` → `radiant` [sync, solid, normal]: units of committed contract, routing and catalog
+7. `radiant` → `demerzel.radiantIntegration` [data-flow, dashed, crow]: validated unit, rule and catalog
+8. `demerzel.radiantIntegration` → `git` [sync, solid, normal]: check report ignore
+9. `demerzel.radiantIntegration` → `demerzel.cli` [data-flow, dashed, crow]: resolved Task and provenance
+10. `demerzel.cli` → `demerzel.core` [sync, solid, normal]: dispatch resolved Task
+11. `demerzel.core` → `demerzel.herdrBackend` [sync, solid, normal]: probe, snapshot and resolve existing workspace
+12. `demerzel.core` → `demerzel.registryStore` [data-flow, dashed, crow]: after refusals: record decision then launching under locks
+13. `demerzel.core` → `git` [sync, solid, normal]: create branch and worktree at validated base
+14. `demerzel.core` → `demerzel.registryStore` [data-flow, dashed, crow]: when preparation is configured: record prepare-started, release project lock
+15. `demerzel.core` → `git` [sync, solid, normal]: when preparation is configured: after committed argv runs in worktree under task lock, check branch and HEAD identity
+16. `demerzel.core` → `demerzel.registryStore` [data-flow, dashed, crow]: when preparation is configured: retake project lock, record results and prepared
+17. `demerzel.core` → `demerzel.herdrBackend` [sync, solid, normal]: launch, record resources and send request
+18. `demerzel.herdrBackend` → `herdr` [sync, solid, normal]: create unit tab and start Codex; prompt until working or blocked
+19. `herdr` → `codex` [async, dotted, open]: start harness and deliver pointer-only request
+20. `herdr` → `demerzel.herdrBackend` [data-flow, dashed, crow]: confirmed resource IDs and prompt outcome
+21. `demerzel.core` → `demerzel.registryStore` [data-flow, dashed, crow]: record launched and request_sent
+22. `demerzel.core` → `demerzel.cli` [data-flow, dashed, crow]: TaskView and exit 0 for confirmed success
+23. `demerzel.cli` → `orchestrator` [data-flow, dashed, crow]: JSON envelope or short text
 
 ## Legend
 

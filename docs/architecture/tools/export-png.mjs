@@ -89,9 +89,11 @@ try {
   const views = models.flatMap(model => Object.values(model.views)).filter(view => view.nodes.length);
   if (!views.length) throw new Error('No product views exported');
   mkdirSync(output, { recursive: true });
-  browser = await chromium.launch({ headless: true });
   if (filter && !views.some(view => view.id === filter)) throw new Error(`Unknown view: ${filter}`);
-  for (const view of views.filter(view => !filter || view.id === filter)) {
+  // One list drives both the PNGs and the review.html sections, so a filtered export has no broken images.
+  const selected = views.filter(view => !filter || view.id === filter);
+  browser = await chromium.launch({ headless: true });
+  for (const view of selected) {
     if (!/^[a-zA-Z0-9_-]+$/.test(view.id)) throw new Error(`Unsupported view filename: ${view.id}`);
     const source = join(rawDirectory, 'demerzel-current', `${view.id}.png`);
     // Width from IHDR; the Python post-step validates the complete PNG.
@@ -113,7 +115,7 @@ try {
     console.log(`${view.id}: generated key in appended strip; boundaries=${labels.length ? labels.join(' | ') : 'none'}`);
   }
   const alternatives = readFileSync(join(root, 'docs/architecture/generated/text-alternatives.md'), 'utf8');
-  const sections = views.map(view => `<section><h2>${escapeHtml(view.title)}</h2><img src="${escapeHtml(view.id)}.png" alt="${escapeHtml(view.title)}; full text alternative below"><h3>Text alternative and legend</h3><pre>${escapeHtml(alternatives.split('\n# ').find(section => section.startsWith(view.title + '\n')) ?? alternatives)}</pre></section>`).join('');
+  const sections = selected.map(view => `<section><h2>${escapeHtml(view.title)}</h2><img src="${escapeHtml(view.id)}.png" alt="${escapeHtml(view.title)}; full text alternative below"><h3>Text alternative and legend</h3><pre>${escapeHtml(alternatives.split('\n# ').find(section => section.startsWith(view.title + '\n')) ?? alternatives)}</pre></section>`).join('');
   writeFileSync(join(output, 'review.html'), `<!doctype html><html lang="en"><meta charset="utf-8"><title>Demerzel architecture review</title><style>body{background:${theme.canvas.hex};color:${theme.legendText.hex};font:18px/1.6 sans-serif;margin:32px}img{max-width:100%;height:auto}pre{white-space:pre-wrap}section{margin-bottom:48px}</style><h1>Demerzel current architecture</h1><p>Local review artifacts. Cdo review and Rafael approval are pending.</p>${sections}</html>`);
   console.log(`Review PNGs and review.html: ${output}`);
 } finally {
