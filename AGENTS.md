@@ -46,4 +46,17 @@ A decisão que origina este produto é o ADR-0002 do Radiant
 (`docs/adrs/ADR-0002-backend-dispatch-demerzel.md` no checkout indicado pelo
 pin), substituído em parte pelo ADR-0003. Papel e fronteiras estão no Frame,
 em `docs/project/FRAME.md`.
+
+A arquitetura atual está em `docs/architecture/`. Leia o modelo e seus casos
+`UC-DMZ-nn` antes de especificar ou alterar comportamento, cite esses IDs em
+Specs e issues e atualize o modelo no mesmo PR da mudança que o afeta.
+O check de drift cobre `src/cli.ts`, `src/cli/`, `src/core/`, `src/herdr/` e
+`src/radiant/`. Para uma mudança sem impacto arquitetural, um commit do PR pode
+trazer o trailer `Architecture-Drift: skip - <motivo não vazio>`, separado do
+corpo por uma linha em branco. Exemplo: `Architecture-Drift: skip - comments only`.
+Sem motivo, ou fora dos trailers do commit, a exceção não vale. O trailer
+vale para o PR inteiro: um único commit com ele isenta do check de drift todas
+as mudanças mapeadas do PR, inclusive as de outros commits. Use-o só quando
+nenhum commit do PR afeta a arquitetura. Validação,
+tema fixado, alternativas de texto e export de PNG estão documentados ali.
 <!-- radiant:end -->

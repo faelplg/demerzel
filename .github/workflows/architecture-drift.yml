@@ -1,0 +1,68 @@
+name: architecture
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: architecture-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  architecture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.2
+      - name: Test PR drift decisions
+        run: .github/tests/architecture-drift.test.sh
+      - name: Check PR drift
+        # Run the base branch's checker so a PR cannot weaken its own gate. The
+        # head copy is used only while the base does not contain it yet.
+        run: |
+          checker="$RUNNER_TEMP/architecture-drift.ts"
+          if git cat-file -e "$BASE_SHA:.github/scripts/architecture-drift.ts" 2>/dev/null; then
+            git show "$BASE_SHA:.github/scripts/architecture-drift.ts" > "$checker"
+            echo "Using the base branch's architecture-drift.ts"
+          else
+            cp .github/scripts/architecture-drift.ts "$checker"
+            echo "Base has no architecture-drift.ts yet; using the head copy"
+          fi
+          bun "$checker" "$BASE_SHA" "$HEAD_SHA"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      - id: pin
+        name: Read architecture standard pin
+        run: |
+          revision=$(bun -e 'console.log(require("./docs/architecture/.architecture-systems.json").architecture_systems_revision)')
+          if [[ ! "$revision" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::architecture_systems_revision must be a 40-character lowercase hex commit SHA"
+            exit 1
+          fi
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: faelplg/architecture-systems
+          ref: ${{ steps.pin.outputs.revision }}
+          path: .radiant/architecture-systems
+          persist-credentials: false
+      - name: Test theme provenance refusals
+        run: .github/tests/architecture-theme.test.sh
+        env:
+          ARCHITECTURE_SYSTEMS_ROOT: ${{ github.workspace }}/.radiant/architecture-systems
+      - name: Validate architecture
+        run: npx --yes likec4@1.61.1 validate docs/architecture
+      - name: Verify pinned theme, contrast and generated alternatives
+        run: docs/architecture/tools/text-alternatives.sh --check
+        env:
+          ARCHITECTURE_SYSTEMS_ROOT: ${{ github.workspace }}/.radiant/architecture-systems

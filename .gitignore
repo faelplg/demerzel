@@ -9,3 +9,7 @@ node_modules/
 
 # Estado local do Claude Code, inclusive os worktrees do app
 .claude/
+
+# Local architecture exports and review artifacts
+.generated/
+/likec4.json
