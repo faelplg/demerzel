@@ -241,9 +241,9 @@ describe("units and rules (I5, I6)", () => {
 
   test("routing-invalid: content Radiant refuses", async () => {
     ready(sb, root);
-    writeRouting(sb, { schema: 2, rules: [], default: [{ harness: "codex" }] });
+    writeRouting(sb, { schema: 99, rules: [], default: [{ harness: "codex" }] });
     const r = await refused("routing-invalid", (be) => attempt(sb, be));
-    expect(r.envelope.refusal?.message).toContain("unknown schema 2");
+    expect(r.envelope.refusal?.message).toContain("unknown schema 99");
   });
 
   test("routing-invalid: an unknown --rule", async () => {

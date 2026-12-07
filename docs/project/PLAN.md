@@ -1,8 +1,8 @@
 # Plan: Demerzel
 
-Plan revision: 0.14, 2026-11-25
-Spec: [revision 0.19](SPEC.md)
-Referência Radiant: 93d61c0e1f39025e55cc10049cc82c9854c04434
+Plan revision: 0.15, 2026-12-07
+Spec: [revision 0.20](SPEC.md)
+Referência Radiant: ba7011b4f75f0bb7a9bdcc122ec5b8168402960d
 
 O comportamento está na Spec; este Plan só ordena os incrementos e diz que
 evidência fecha cada um. Ele olha para frente: um incremento terminado vira
@@ -34,6 +34,7 @@ and accompanies Spec 0.18.
 
 Revision 0.13 gives increment 9 its Spec change and its Task Contract.
 Revision 0.14 closes increment 9.
+Revision 0.15 accompanies Spec 0.20 and the Radiant v1.0.0 pin of [faelplg/demerzel#52](https://github.com/faelplg/demerzel/issues/52).
 
 ## Feito
 
