@@ -1,8 +1,8 @@
 # Plan: Demerzel
 
 Plan revision: 0.14, 2026-11-25
-Spec: [revision 0.19](SPEC.md)
-Referência Radiant: 93d61c0e1f39025e55cc10049cc82c9854c04434
+Spec: [revision 0.20](SPEC.md)
+Referência Radiant: ba7011b4f75f0bb7a9bdcc122ec5b8168402960d
 
 O comportamento está na Spec; este Plan só ordena os incrementos e diz que
 evidência fecha cada um. Ele olha para frente: um incremento terminado vira

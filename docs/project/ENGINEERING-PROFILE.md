@@ -1,7 +1,7 @@
 # Engineering Profile: Demerzel
 
 - Project: `faelplg/demerzel`
-- Radiant revision: `93d61c0e1f39025e55cc10049cc82c9854c04434`
+- Radiant revision: `ba7011b4f75f0bb7a9bdcc122ec5b8168402960d`
 - Baseline version: `0.1`
 - Stack pack: `typescript-bun`
 

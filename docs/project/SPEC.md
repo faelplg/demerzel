@@ -1,8 +1,8 @@
 # Spec: Demerzel
 
-Spec revision: 0.19, 2026-11-24
+Spec revision: 0.20, 2026-12-07
 Frame: [revisão 0.4](FRAME.md)
-Referência Radiant: 93d61c0e1f39025e55cc10049cc82c9854c04434
+Referência Radiant: ba7011b4f75f0bb7a9bdcc122ec5b8168402960d
 
 Esta Spec define o comportamento observável do primeiro incremento: o núcleo
 de despacho, a integração Radiant e os comandos `dispatch`, `resume`,
@@ -1370,3 +1370,11 @@ owner. Esta revisão especifica o comportamento; não o implementa.
 | Legacy tasks | Recorded IDs, no migration and no label fallback | Workspace close or workspace-label recovery |
 | Minimum version | Keep 0.9.0; record 0.9.5 tab checks and fail safe without tab labels | Raise minimum without owner decision |
 | Ownership handling | Recovery declines with detail, launch fails without adoption, close refuses before effects | Block other task dispatches or adopt candidate before refusing |
+
+### Revision 0.20
+
+2026-12-07, for [faelplg/demerzel#52](https://github.com/faelplg/demerzel/issues/52):
+
+| Question | Decision |
+| --- | --- |
+| Current Radiant reference | Move from `93d61c0e1f39025e55cc10049cc82c9854c04434` to `ba7011b4f75f0bb7a9bdcc122ec5b8168402960d` (Radiant v1.0.0, tagged 2026-12-07 after `faelplg/radiant#54` and `faelplg/radiant#98`), together with `faelplg/aikm#76` and `faelplg/quota-pill#21` as the first open-source maturity criterion of M8. Historical contracts, decisions, and verification reports retain the revisions they were written against |
