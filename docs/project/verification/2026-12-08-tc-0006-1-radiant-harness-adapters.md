@@ -373,3 +373,99 @@ All changes are local commits. No push or PR. Only the unit 1 allowed paths chan
 <!-- stat-end -->
 
 Total changed lines (added plus removed): <!-- total -->1141<!-- /total -->. This is below the contract's roughly 2,000-line stop point.
+
+## Critique round 1 amendment - 2026-12-08
+
+Authorization: `dmz-77-fix1.md` in the Tecbot inbox, with the supplied critique `dmz-77-crit1-full.txt`. The reviewer reported PASS-WITH-CHANGES, 0 blocker, 0 major, 3 minor and 2 nit. All five findings were applied within the unit 1 paths. This amendment preserves the original Build evidence and diff snapshot above. Entry HEAD was `fb1ff05`, clean. Local fix commit: `53a768a`.
+
+| Finding | Change and behavior evidence |
+| --- | --- |
+| 1, security | Installer lstat preflight rejects an existing non-directory .agents, symlink/nonregular hooks (including dangling links) and symlink/nonregular state before any write. Only ENOENT means absent. Five symlink cases snapshot the entire scratch root, including outside targets, and prove no writes; three nonregular destination cases also refuse without writes. |
+| 2, fixture scan | Tests read both fixture JSON files and reject /private/, /var/folders/, /Users/, /home/, .local/share and the capture folder prefix. source.json must have exactly the four source keys and only 64-hex SHA-256 values, so a date or extra metadata fails. |
+| 3, compiler scanner | Uses ts.createScanner from the existing typescript 7.0.2 export typescript/unstable/ast. The package root exports version metadata only. Literal checks use compiler string/template/regex tokens, skip comments, rescan expression regex tokens and template interpolation tails, and test division beside literals/comments, regex after control parentheses and nested braces in templates. No dependency or lockfile change. |
+| 4, diagnostics | Internal custom errors omit path prefixes; the boundary adds the active file once. Tests assert exact install/check messages for differing hooks and non-object settings. |
+| 5, capture/Plan polish | mkdirSync is a static import; the unused marker write is removed; capture also rejects /var/folders/. Plan's Revision 0.16 line is grouped with the previous revisions before Feito. |
+
+The existing ordered-failure test was updated from expecting a copy-step failure for a non-directory .agents to expecting the new existing-directory refusal. The later exclude failure still proves that no guard state is written. The policy scan was replaced as noted above; other existing behavior tests remain intact.
+
+No owner capture was rerun: fixtures did not need changes. `git diff --exit-code fb1ff05 -- test/herdr/fixtures/agy/expected.json test/herdr/fixtures/agy/source.json` passes. The capture changes are static cleanup and stricter leak rejection, with no intended output change.
+
+### Security reproduction and mutation
+
+The new five-case test group was also run against the exact guard.ts from fb1ff05, temporarily substituted without discarding other edits. Command: `bun test test/herdr/agy-preparation.test.ts -t 'refuses symlinked destination'`. Exit 1, all five tests failed by assertion because the old installer accepted the symlink destinations. The fixed file bytes were restored immediately.
+
+After the fix commit, a second proof deliberately removed its destination preflight checks, keeping the behavioral tests unchanged:
+
+Baseline commit: `53a768af70d8a46da22b430a365d9d84c9534418`.
+
+File: `src/herdr/agy/guard.ts`. Exact removed/replaced lines:
+
+```diff
+diff --git a/src/herdr/agy/guard.ts b/src/herdr/agy/guard.ts
+index 17e5d95..4a29d8f 100644
+--- a/src/herdr/agy/guard.ts
++++ b/src/herdr/agy/guard.ts
+@@ -43,11 +43,9 @@ export function installGuard(input: { worktree: string; guardDir: string; autoAp
+     if (tracked.code !== 0) throw new Error(`git ls-files failed: ${tracked.stderr}`);
+     if (tracked.stdout) throw new Error("tracked entries; merge by hand");
+     step = "existing-directory"; file = directory;
+-    destination(directory, true);
+     step = "existing-hooks"; file = hooks;
+-    if (destination(hooks) && !readFileSync(hooks).equals(readFileSync(source))) throw new Error("exists and differs");
++    if (existsSync(hooks) && !readFileSync(hooks).equals(readFileSync(source))) throw new Error("exists and differs");
+     step = "existing-state"; file = join(directory, guardFiles.state);
+-    destination(file);
+     step = "copy-hooks"; file = hooks;
+     mkdirSync(directory, { recursive: true });
+     copyFileSync(source, hooks);
+```
+
+Command: `bun test test/herdr/agy-preparation.test.ts -t 'refuses symlinked destination'`. Exit 1. Failing tests:
+
+- refuses symlinked destination directory before writes; catches outside-worktree write-through
+- refuses symlinked destination hooks before writes; catches outside-worktree write-through
+- refuses symlinked destination dangling-hooks before writes; catches outside-worktree write-through
+- refuses symlinked destination state before writes; catches outside-worktree write-through
+- refuses symlinked destination dangling-state before writes; catches outside-worktree write-through
+
+Restore: exact pre-mutation source bytes. `git status --porcelain` was empty after restore. The restored full focused suite then passed 54 tests, 0 failures. Neither the historical red proof nor this mutation was committed. All effects stayed in temporary fixture repositories and targets; no owner files or real harness were used.
+
+### Round 1 verification
+
+| Command | Exit | Result |
+| --- | --- | --- |
+| `bun run typecheck` | 0 | Pass |
+| `bun test test/herdr/agy-preparation.test.ts` | 0 | 54 pass, 0 fail, 234 assertions |
+| `DEMERZEL_RADIANT_ROOT=<pinned-checkout> bun test` | 0 | 640 pass, 0 fail, 3437 assertions, 30 files, 173.72 seconds |
+| `DEMERZEL_RADIANT_ROOT=<pinned-checkout> bun run check` | 0 | Typecheck, 245 core tests without Python, 395 herdr/CLI/Radiant tests; 0 failures |
+| Pinned `check_project.py .` | 0 | PASS at ba7011b; typescript-bun |
+| Fixture JSON diff against fb1ff05 | 0 | No change |
+| `git diff --check 64d3618` | 0 | No whitespace errors |
+| `bun .github/scripts/architecture-drift.ts 64d3618 HEAD` | 0 | Existing reason-bearing trailer accepted |
+
+The source and tests stayed unchanged during both final gate runs. Path-scope validation passed. No push, PR, network, owner capture or real harness execution was performed.
+
+Independent confirmation of these fixes and CI remain with the orchestrator. The Build does not turn the supplied critique into an independent acceptance of its own fixes.
+
+### Round 1 delivery size
+
+The local fix is 53a768a; this amendment is committed separately. The final working tree is checked clean after the evidence commit. Updated `git diff --stat 64d3618..HEAD` (same net diff before committing the report):
+
+<!-- round1-stat-begin -->
+```text
+ docs/project/PLAN.md                               |  21 +-
+ docs/project/SPEC.md                               | 231 ++++++++--
+ ...026-12-08-tc-0006-1-radiant-harness-adapters.md | 471 +++++++++++++++++++++
+ src/herdr/agy/guard.ts                             |  93 ++++
+ src/herdr/agy/index.ts                             |   2 +
+ src/herdr/agy/policy.ts                            |  27 ++
+ src/herdr/agy/settings.ts                          |  33 ++
+ test/herdr/agy-preparation.test.ts                 | 299 +++++++++++++
+ test/herdr/fixtures/agy/capture.ts                 |  93 ++++
+ test/herdr/fixtures/agy/expected.json              |  57 +++
+ test/herdr/fixtures/agy/source.json                |   6 +
+ 11 files changed, 1305 insertions(+), 28 deletions(-)
+```
+<!-- round1-stat-end -->
+
+Total changed lines versus 64d3618: <!-- round1-total -->1333<!-- /round1-total -->, below the roughly 2,000-line stop point.
