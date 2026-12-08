@@ -469,3 +469,89 @@ The local fix is 53a768a; this amendment is committed separately. The final work
 <!-- round1-stat-end -->
 
 Total changed lines versus 64d3618: <!-- round1-total -->1333<!-- /round1-total -->, below the roughly 2,000-line stop point.
+
+## PR #78 exclude-symlink amendment - 2026-12-08
+
+Authorization: Tecbot inbox `dmz-78-exclude.md`, relaying the owner's instruction to fix [the Copilot exclude finding](https://github.com/faelplg/demerzel/pull/78#discussion_r4836419784) with tests and mutation, locally without push, PR or a review-thread reply/resolution. Entry HEAD was `50a230d`, clean. Fix commit: `e19cb07`.
+
+### Changed and reproduced behavior
+
+Only the exclude step changes: its read condition now calls `destination(exclude)` rather than existsSync. The existing helper uses lstat, treats only ENOENT as absent, and refuses symlinks (including dangling links) and other nonregular files before reading or appending. Refusal is exactly `{ ok: false, step: "exclude", message: "<exclude>: expected a regular file, not a symlink" }`. The unused existsSync import was removed. Earlier hook-copy steps and later flag/status steps retain their order; the tests check the flag is not written after this refusal.
+
+Five behavior tests cover a linked exclude with an outside target, a dangling link, a directory, a regular file without a trailing newline and a missing file/parent directory. The positive cases run installation twice, checking exact bytes and exactly one .agents/ entry. Before the source fix, the three refusal tests ran against 50a230d and exited 1 with assertion failures: the outside file gained .agents/, the dangling target was created, and the directory returned an EISDIR message instead of the specified refusal. This is a real filesystem reproduction, not an import failure.
+
+The owner's install-guard-hook.sh has the same symlink behavior: its lines 21-23 compute exclude, touch it, then grep/append through the path. That source was inspected read-only, not run. The port is deliberately stricter for this refusal at the reviewer's request. Existing regular/missing-file parity and the committed golden JSON remain unchanged. No owner capture was rerun.
+
+### Exclude mutation evidence
+
+Baseline: `e19cb07bbaf592e8bd8bd4d86f81680740ca6a7c` with a clean tree. The mutation restored existsSync in place of the new destination check, including its import.
+
+| Mutation | File | Command | Exit | Failing tests | Restore / status |
+| --- | --- | --- | --- | --- | --- |
+| Follow exclude links again | `src/herdr/agy/guard.ts` | `bun test test/herdr/agy-preparation.test.ts -t 'refuses unsafe exclude'` | 1 | unsafe exclude symlink, dangling, directory (full names below) | exact source restored; clean |
+
+Exact removed/replaced lines:
+
+```diff
+diff --git a/src/herdr/agy/guard.ts b/src/herdr/agy/guard.ts
+index ffccbf9..17e5d95 100644
+--- a/src/herdr/agy/guard.ts
++++ b/src/herdr/agy/guard.ts
+@@ -1,4 +1,4 @@
+-import { constants, accessSync, appendFileSync, copyFileSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
++import { constants, accessSync, appendFileSync, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+ import { createHash } from "node:crypto";
+ import { dirname, join } from "node:path";
+ import type { Env } from "../../core/env.ts";
+@@ -57,7 +57,7 @@ export function installGuard(input: { worktree: string; guardDir: string; autoAp
+     if (common.code !== 0 || !common.stdout) throw new Error(`git common directory failed: ${common.stderr}`);
+     const exclude = join(common.stdout, "info", "exclude"); file = exclude;
+     mkdirSync(dirname(exclude), { recursive: true });
+-    const text = destination(exclude) ? readFileSync(exclude, "utf8") : "";
++    const text = existsSync(exclude) ? readFileSync(exclude, "utf8") : "";
+     const entry = `${guardFiles.directory}/`;
+     if (!text.split("\n").includes(entry)) appendFileSync(exclude, `${text && !text.endsWith("\n") ? "\n" : ""}${entry}\n`);
+     step = "guard-state"; file = join(directory, guardFiles.state);
+```
+
+Failing test names:
+
+- refuses unsafe exclude symlink; catches writes through a linked or nonregular git exclude
+- refuses unsafe exclude dangling; catches writes through a linked or nonregular git exclude
+- refuses unsafe exclude directory; catches writes through a linked or nonregular git exclude
+
+All three failures were assertions, with the same filesystem outcomes as the pre-fix reproduction. The exact source bytes were restored, and `git status --porcelain` was empty before final verification. The restored focused suite passed 59 tests, 0 failures, 252 assertions. The mutation was not committed.
+
+### Exclude-fix verification
+
+| Command | Exit | Result |
+| --- | --- | --- |
+| `bun run typecheck` | 0 | Pass |
+| `bun test test/herdr/agy-preparation.test.ts` | 0 | 59 pass, 0 fail, 252 assertions after mutation restore |
+| `DEMERZEL_RADIANT_ROOT=<pinned-checkout> bun run check` | 0 | Typecheck; 245 core tests without Python; 400 herdr/CLI/Radiant tests; 0 failures |
+| Initial `DEMERZEL_RADIANT_ROOT=<pinned-checkout> bun test` | 1 | 644 pass, 1 fail: existing backend confirmation test exceeded 5000 ms while check ran concurrently |
+| Full serial rerun of `DEMERZEL_RADIANT_ROOT=<pinned-checkout> bun test` | 0 | 645 pass, 0 fail, 3455 assertions, 30 files, 170.92 seconds |
+| `bun test test/herdr/backend.test.ts -t 'an agent that started but answered badly'` | 0 | 1 pass, 0 fail, 354 ms |
+| Pinned `check_project.py .` | 0 | PASS at ba7011b; typescript-bun |
+| Fixture JSON diff against 50a230d | 0 | Unchanged |
+| `git diff --check 64d3618` | 0 | No whitespace errors |
+| Architecture drift check against 64d3618 | 0 | Existing reason-bearing trailer accepted |
+
+The initial full-suite failure was `lost or broken confirmations (third verification of TC-0002) > an agent that started but answered badly`, at backend.test.ts:895, after 5094 ms. It also passed in the aggregate check (274 ms). No backend or timeout code was changed for it. The full serial rerun passed all 645 tests. The cause of that one timing failure is not established, and these reruns do not prove it cannot recur.
+
+No owner files, fixture JSON, other installer steps, dependency files or architecture files were changed. No network, push, PR, real harness or review-thread action was performed.
+
+### Exclude-fix delivery size
+
+Fix commit: e19cb07; this evidence amendment is committed separately. Final status is checked after the report commit. Diff versus the entry commit, `git diff --stat 50a230d..HEAD` (same net diff before the report commit):
+
+<!-- exclude-stat-begin -->
+```text
+ ...026-12-08-tc-0006-1-radiant-harness-adapters.md | 86 ++++++++++++++++++++++
+ src/herdr/agy/guard.ts                             |  4 +-
+ test/herdr/agy-preparation.test.ts                 | 25 +++++++
+ 3 files changed, 113 insertions(+), 2 deletions(-)
+```
+<!-- exclude-stat-end -->
+
+Cumulative changed lines versus 64d3618: <!-- exclude-total -->1444<!-- /exclude-total -->, below the roughly 2,000-line stop point. The fix touches only guard.ts, its behavior test file and this report. Independent confirmation and CI remain with the orchestrator.
