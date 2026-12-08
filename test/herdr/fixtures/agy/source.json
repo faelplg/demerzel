@@ -1,0 +1,6 @@
+{
+  "generate-session-settings.sh": "f3f27f1759f5902c8ef854abe39d3356daef1e5ae6d06bbc4f77971f249fe4de",
+  "filter-agy-settings.sh": "ccb21bbbee13e6b87901375818e352a5f2d5a2c15b7adf083243a7992afde94b",
+  "hooks/install-guard-hook.sh": "608e50b937e982ad888a37d4038420c706324723c0b3e2a2efb7b78f34f328d3",
+  "session-settings.template.json": "bf7fac1f8082ed85a905bf12d55d577f70e5f3d6f2ab8e9436b920102255be4e"
+}
