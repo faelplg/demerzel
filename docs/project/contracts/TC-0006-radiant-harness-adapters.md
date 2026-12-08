@@ -24,16 +24,30 @@ and four minors, all applied in revision 5 before any Build: the
 its directory (K2), `realpath` normalization of temporary paths (F1),
 probe Q4 hardened, the guard's environment variables pinned in the tab
 (G4, K1, C1), `#77` for the unit 1 issue, and the Spec 2.1 harness comment
-(output 1) (section 18, "Critique of revision 4")\
+(output 1) (section 18, "Critique of revision 4"). Revision 5 received a
+fourth critique by the same reviewer (`agy`, `gemini-4-neon-high`,
+`radiant-grill`): verdict PASS, with no blocker and no major, and three
+notes for the Build, recorded at activation: (a) for unit 2,
+`src/core/commands/dispatch.ts:234-246` catches every `launch()` throw as
+a `backend` failure, so the repeated-key refusal of `onPreparation` must
+reach the outcome as `source: "core"` and not as a throw (output 4); (b)
+scenario Z2 proves only that herdr accepts an empty `--env K=`, not that
+it overrides a value the pane inherits from the server, so unit 1 writes
+the G4 fallback into Spec 2.5 and unit 2 need not touch `SPEC.md` (output
+1); (c) nits, left as they are: Q3a checks the control first by design,
+and Q4's `Q4 STOP` line prints but does not halt a pasted block, so the
+orchestrator reads it before going on\
 **Project:** `demerzel`\
 **Iteration:** Plan 0.16, increment 15 (written by output 1)\
-**Status:** `READY`\
-**Lifecycle:** proposed; the owner decisions of section 18 are recorded and
-the critiques of revisions 1, 3 and 4 are applied; the orchestrator
-activates unit 1 in `ACTIVE.md` after the owner approves revision 5, and
-activates unit 2
-after unit 1 is merged and the probes of section 11 pass, as for TC-0003
-and TC-0005\
+**Status:** `ACTIVE` for unit 1 (TC-0006.1); unit 2 (TC-0006.2) is `READY`
+and not active\
+**Lifecycle:** unit 1 `active` on 2026-12-07, after the owner approved
+revision 5 and the unit 1 Build (section 18, decision 10). Deviation from
+TC-0003 and TC-0005: the activation is the first commit of the unit 1 PR
+branch, `feat/60-radiant-harness-adapters`, not a separate activation PR
+to `main`, because the owner approved the PR 1 Build directly. Unit 2 is
+activated by the orchestrator in `ACTIVE.md` after unit 1 is merged and
+probes Q3 and Q4 of section 11 pass\
 **Owner:** Fael (human); contract authored by an agent (`claude-code`,
 model `claude-opus-5-5`); Build by an agent in the `radiant-dev` role,
 expected on Codex; orchestrator responsible for the probes, the smoke and
@@ -52,9 +66,12 @@ server\
 **Engineering Profile:** `docs/project/ENGINEERING-PROFILE.md`\
 **Radiant reference:** `ba7011b4f75f0bb7a9bdcc122ec5b8168402960d`, the pin
 of `.radiant.json`; this contract needs no change in Radiant and no pin bump\
-**Build entry commit:** per unit, the `main` commit where `ACTIVE.md` starts
-pointing to that unit, recorded in its report before the first edit. The
-red proofs of AC-agy-2 and AC-agy-4 are taken against `5318475`, named by
+**Build entry commit:** for unit 1, the activation commit on
+`feat/60-radiant-harness-adapters` where `ACTIVE.md` starts pointing to
+TC-0006.1 (the deviation of the lifecycle line), its SHA recorded in the
+unit 1 report before the first Build edit; for unit 2, the `main` commit
+where `ACTIVE.md` starts pointing to TC-0006.2, recorded in its report
+before the first edit. The red proofs of AC-agy-2 and AC-agy-4 are taken against `5318475`, named by
 the issue
 
 ## 1. Objective
@@ -422,7 +439,12 @@ Any probe that fails stops unit 2 (section 13).
      bullets state the per-`cli` rule of P1 to P3; the sentence "O backend
      nunca passa flags de permissão ou de bypass" gains the agy exception of
      decision O2, worded as S2; the `Backend` contract gains the optional
-     `onPreparation` callback of output 4 and when the core persists it.
+     `onPreparation` callback of output 4 and when the core persists it;
+     the agy tab environment of G4 is stated with its fallback (when
+     herdr refuses an empty `--env` value, only the auto-approve pair is
+     kept and the rest is a known limit) and with what Z2 does not prove
+     (that a blank value overrides one the pane inherits from the herdr
+     server), so unit 2 does not need to edit `SPEC.md`.
    - Spec 2.5, a new subsection "agy session preparation": the settings of
      K1 and K2, the install of K3, the checks of K4 and the source rule of
      K5.
@@ -475,8 +497,11 @@ Any probe that fails stops unit 2 (section 13).
    data the backend learns only during the launch, such as `hooksSha256`
    (G2). In `src/core/commands/dispatch.ts`, while the task is `launching`,
    the core's callback adds the patch's keys to `record.preparation`,
-   refuses a key that is already there (a launch error, `source: "core"`),
-   writes the record, and traces `wrote:preparation`, before it returns, so
+   refuses a key that is already there (a launch error, `source: "core"`;
+   since `src/core/commands/dispatch.ts:234-246` turns every throw from
+   `launch()` into a `backend` failure, the callback records the refusal
+   and does not throw, and the core returns it as `core` once `launch()`
+   returns), writes the record, and traces `wrote:preparation`, before it returns, so
    the data is on disk before the backend's next step, as `onCreated`
    already does for resources. No history event is added. The fake backend
    and the other callers may ignore it, and `5318475` ignores a fourth
@@ -1671,6 +1696,11 @@ From the owner's own text in the issues and on the Tecbot cards
    changed lines against about 3,400 with docs). **Contract impact:**
    objective; status; section 4 units and sizes; K1 to K6; F1 to F4;
    non-goals 2 to 4; the probes; refinement 6.
+10. **2026-12-07, 23:44, approval (card t746s3559):** "Aprovo a revisão 5 e
+    pode começar o build do PR1" ("I approve revision 5, and the PR1 Build
+    can start"). Revision 5 is approved and unit 1 is active; the
+    activation is the first commit of the PR 1 branch. **Contract impact:**
+    status, lifecycle and Build entry commit lines; `ACTIVE.md`.
 
 ### Critique of revision 3
 
