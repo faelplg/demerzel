@@ -36,6 +36,8 @@ Revision 0.13 gives increment 9 its Spec change and its Task Contract.
 Revision 0.14 closes increment 9.
 Revision 0.15 accompanies Spec 0.20 and the Radiant v1.0.0 pin of [faelplg/demerzel#52](https://github.com/faelplg/demerzel/issues/52).
 
+Revision 0.16 gives increment 15 its Spec change and its Task Contract.
+
 ## Feito
 
 - Frame 0.3 ([faelplg/demerzel#1](https://github.com/faelplg/demerzel/pull/1))
@@ -51,8 +53,6 @@ Revision 0.15 accompanies Spec 0.20 and the Radiant v1.0.0 pin of [faelplg/demer
 - 8, Codex update prompt ([faelplg/demerzel#43](https://github.com/faelplg/demerzel/issues/43), [faelplg/demerzel#50](https://github.com/faelplg/demerzel/pull/50)): Spec 0.16 adds `-c check_for_update_on_startup=false` to every Codex launch. The [probe](verification/2026-11-17-codex-update-prompt-probe.md) showed that the prompt comes back whenever a newer release is known, and that the override skips it for that session only.
 - 9, herdr workspace tabs ([faelplg/demerzel#29](https://github.com/faelplg/demerzel/issues/29), [faelplg/demerzel#66](https://github.com/faelplg/demerzel/pull/66), [faelplg/demerzel#67](https://github.com/faelplg/demerzel/pull/67)): TC-0005 in DONE. Dispatched units open as `<task id> <agent name>` tabs in the project's existing herdr workspace found by label (`herdr.workspace_labels` override), `dispatch` refuses missing or ambiguous workspaces without effects, `close` closes only the unit's tab and never the workspace, and `snapshot()`, recovery and `close` track each unit by its own tab with scoped ownership fallback. The herdr scenario passed 30/30 on herdr 0.9.5 (`ownerSessionsTouched: false`), and in the smoke both harnesses ran concurrently in one workspace (`shared_workspace=true`, `both_working=true`, 10/10 short launches and returns, preparation and postcondition checks, closes exit 0). One independent critique in `agy` with Gemini 4 Neon High returned FAIL on Z6/Z7 proof gaps, fixed in the follow-up; the PR #67 description states "Confirmation review PASS" from the same model, and the confirmation re-run PASS is recorded in docs/project/verification/2026-11-25-tc-0005-critique-confirm.md.
 - 10, units view ([faelplg/demerzel#37](https://github.com/faelplg/demerzel/issues/37)): Spec 0.18 defines `demerzel units`, read-only and without the project lock. Real CLI tests against fixture consumers and Radiant at the pin prove contract selection, registry matching, dependency states, routing display, refusals and concurrent observation without state changes. `bun run check` passed 221 core and 280 CLI, herdr and Radiant integration tests, with no failures. Three independent critiques in Antigravity with Gemini 4 Argon: Spec PASS; Build PASS with one medium and two low findings, all fixed; then PASS with no findings.
-
-Revision 0.16 gives increment 15 its Spec change and its Task Contract.
 
 ## Próximos
 

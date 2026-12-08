@@ -1,6 +1,6 @@
 // Manual owner-tool capture, deliberately outside the test runner.
 import { createHash } from "node:crypto";
-import { lstatSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir, homedir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -43,7 +43,7 @@ replacements.sort((a, b) => b[0].length - a[0].length);
 function normalize(value: unknown): string {
   let text = JSON.stringify(value, null, 2) + "\n";
   for (const [path, placeholder] of replacements) text = text.split(path).join(placeholder);
-  if (text.includes(rawTemp.split("/").at(-1)!) || text.includes("/private/") || text.includes(homedir())) {
+  if (text.includes(rawTemp.split("/").at(-1)!) || text.includes("/private/") || text.includes("/var/folders/") || text.includes(homedir())) {
     throw new Error("capture output still contains a private or scratch path");
   }
   return text;
@@ -61,9 +61,7 @@ try {
   const excludeFirst = readFileSync(exclude, "utf8");
   const second = install(worktree);
   const excludeSecond = readFileSync(exclude, "utf8");
-  writeFileSync(join(tracked, ".agents-marker"), "fixture");
   // Set up each refusal in its own worktree, leaving the owner directory read-only.
-  const { mkdirSync } = await import("node:fs");
   mkdirSync(join(tracked, ".agents"));
   writeFileSync(join(tracked, ".agents/hooks.json"), "tracked\n");
   git(["add", "-f", ".agents"], tracked);

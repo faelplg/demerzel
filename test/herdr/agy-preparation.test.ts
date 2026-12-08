@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { writeAgySettings, installGuard, checkGuard } from "../../src/herdr/agy/index.ts";
 import { guardState, policy } from "../../src/herdr/agy/policy.ts";
+import * as ts from "typescript/unstable/ast";
 import golden from "./fixtures/agy/expected.json";
 
 const roots: string[] = [];
@@ -149,6 +150,39 @@ describe("guard installation and captured parity (K3, K5, F3)", () => {
     failure(f.install(), kind.includes("hooks") ? hooks : script, "guard-source");
     expect(snapshot(f.root)).toEqual(before);
   });
+  for (const target of ["directory", "hooks", "dangling-hooks", "state", "dangling-state"]) test(`refuses symlinked destination ${target} before writes; catches outside-worktree write-through`, () => {
+    const f = setup(), outside = join(f.root, "outside"); mkdirSync(outside);
+    const agents = join(f.worktree, ".agents");
+    const outsideHooks = join(outside, "hooks.json"), outsideState = join(outside, "state.json");
+    writeFileSync(outsideHooks, readFileSync(join(f.guardDir, "hooks.json")));
+    writeFileSync(outsideState, "outside state must stay untouched");
+    if (target === "directory") symlinkSync(outside, agents);
+    else {
+      mkdirSync(agents);
+      const hooks = target.includes("hooks");
+      symlinkSync(target.startsWith("dangling") ? join(outside, "missing") : hooks ? outsideHooks : outsideState,
+        join(agents, hooks ? "hooks.json" : "tecbot-guard.json"));
+    }
+    const before = snapshot(f.root);
+    failure(f.install(), agents, target === "directory" ? "existing-directory" : target.includes("hooks") ? "existing-hooks" : "existing-state");
+    expect(snapshot(f.root)).toEqual(before);
+  });
+  for (const target of ["directory", "hooks", "state"]) test(`refuses nonregular destination ${target} before writes; catches unsupported destination types`, () => {
+    const f = setup(), agents = join(f.worktree, ".agents");
+    if (target === "directory") writeFileSync(agents, "not a directory");
+    else { mkdirSync(agents); mkdirSync(join(agents, target === "hooks" ? "hooks.json" : "tecbot-guard.json")); }
+    const before = snapshot(f.root);
+    failure(f.install(), agents); expect(snapshot(f.root)).toEqual(before);
+  });
+  test("prefixes custom refusal paths once; catches duplicated path diagnostics", () => {
+    const f = setup(), agents = join(f.worktree, ".agents"), hooks = join(agents, "hooks.json");
+    mkdirSync(agents); writeFileSync(hooks, "different");
+    const result = f.install(); failure(result, hooks);
+    if (!result.ok) expect(result.message).toBe(`${hooks}: exists and differs`);
+    const input = f.prepare;
+    rmSync(hooks); const check = input(); writeFileSync(f.file, "[]");
+    expect(checkGuard(check)).toEqual({ ok: false, step: "check", message: `${f.file}: expected a JSON object` });
+  });
   test("stops at git status failure after flag write; catches success despite visible agents", () => {
     const f = setup(), shim = join(f.root, "bin"); mkdirSync(shim);
     writeFileSync(join(shim, "git"), `#!/bin/sh\ncase "$1" in\nls-files) exit 0;;\nrev-parse) printf '%s\\n' "$PWD/.git";;\nstatus) printf '?? .agents/\\n';;\nesac\n`, { mode: 0o755 });
@@ -160,9 +194,9 @@ describe("guard installation and captured parity (K3, K5, F3)", () => {
     const f = setup(); rmSync(join(f.worktree, ".git"), { recursive: true });
     const before = snapshot(f.root); failure(f.install(), ".agents", "tracked-agents"); expect(snapshot(f.root)).toEqual(before);
   });
-  test("stops at copy and exclude failures before flag writes; catches out-of-order installation", () => {
+  test("stops at destination and exclude failures before flag writes; catches out-of-order installation", () => {
     const f = setup(); writeFileSync(join(f.worktree, ".agents"), "block mkdir");
-    failure(f.install(), ".agents", "copy-hooks");
+    failure(f.install(), ".agents", "existing-directory");
     rmSync(join(f.worktree, ".agents"));
     rmSync(join(f.worktree, ".git/info/exclude")); mkdirSync(join(f.worktree, ".git/info/exclude"));
     failure(f.install(), "exclude", "exclude");
@@ -199,20 +233,67 @@ describe("read-only guard integrity (K4, K6)", () => {
   });
 });
 
+function policyLiterals(text: string): string[] {
+  const scanner = ts.createScanner(true, ts.LanguageVariant.Standard, text);
+  const K = ts.SyntaxKind;
+  const literals = new Set([K.StringLiteral, K.NoSubstitutionTemplateLiteral, K.TemplateHead, K.TemplateMiddle, K.TemplateTail, K.RegularExpressionLiteral]);
+  const expressionEnds = new Set([K.Identifier, K.PrivateIdentifier, K.NumericLiteral, K.BigIntLiteral, K.StringLiteral,
+    K.NoSubstitutionTemplateLiteral, K.TemplateTail, K.RegularExpressionLiteral, K.TrueKeyword, K.FalseKeyword,
+    K.NullKeyword, K.ThisKeyword, K.SuperKeyword, K.CloseParenToken, K.CloseBracketToken, K.CloseBraceToken,
+    K.PlusPlusToken, K.MinusMinusToken]);
+  const controls = new Set([K.IfKeyword, K.WhileKeyword, K.ForKeyword, K.WithKeyword, K.SwitchKeyword, K.CatchKeyword]);
+  const parens: boolean[] = [], templates: number[] = [];
+  const found: string[] = [];
+  let canEnd = false, previous = K.Unknown, depth = 0;
+  for (let token = scanner.scan(); token !== K.EndOfFile; token = scanner.scan()) {
+    if ((token === K.SlashToken || token === K.SlashEqualsToken) && !canEnd) token = scanner.reScanSlashToken();
+    if (token === K.CloseBraceToken && templates.at(-1) === depth) token = scanner.reScanTemplateToken(false);
+    if (token === K.TemplateHead) templates.push(depth);
+    if (token === K.TemplateTail) templates.pop();
+    if (token === K.OpenBraceToken) depth++;
+    if (token === K.CloseBraceToken) depth--;
+    if (literals.has(token)) {
+      const value = (token === K.RegularExpressionLiteral ? scanner.getTokenText() : scanner.getTokenValue()).replace(/\\([().])/g, "$1");
+      if (/command\(|write_file\(|tecbot-guard\.json|autoApproveAllowlist|TECBOT_AGY_/.test(value)) found.push(value);
+    }
+    if (token === K.OpenParenToken) parens.push(controls.has(previous));
+    canEnd = expressionEnds.has(token);
+    if (token === K.CloseParenToken && parens.pop()) canEnd = false;
+    previous = token;
+  }
+  return found;
+}
+
+test("tokenizes literals across division, regex, comments and templates; catches slash ambiguity and skipped interpolated segments", () => {
+  const text = [
+    '// "command(ignored)"', '/* /TECBOT_AGY_IGNORED/ */',
+    'const ratio = a / b; const flag = "autoApproveAllowlist"; // trailing slash /',
+    'const pattern = /command\\(git/;', 'if (ok) /TECBOT_AGY_TEST/.test(value);',
+    'const message = `prefix ${ { nested: 1 }.nested } write_file(.env)`;',
+    'const plain = `tecbot-guard.json`;',
+  ].join("\n");
+  expect(policyLiterals(text)).toEqual(["autoApproveAllowlist", "/command(git/", "/TECBOT_AGY_TEST/", " write_file(.env)", "tecbot-guard.json"]);
+  expect(policyLiterals('const n = a / b / c; // "write_file(ignored)"')).toEqual([]);
+});
+
 test("confines policy string and regex literals to policy.ts; catches duplicated settings or guard interface outside its source", () => {
   const src = join(import.meta.dir, "../../src"), offenders: string[] = [];
   function scan(dir: string) {
     for (const name of readdirSync(dir)) {
       const path = join(dir, name); if (lstatSync(path).isDirectory()) { scan(path); continue; }
       if (!path.endsWith(".ts") || path === join(src, "herdr/agy/policy.ts")) continue;
-      // Tokenize comments before literals so policy words in prose do not count.
-      const literals = readFileSync(path, "utf8").match(/\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\/(?:\\.|[^/\\\n])+\/[a-z]*/g) ?? [];
-      for (const literal of literals) {
-        if (literal.startsWith("//") || literal.startsWith("/*")) continue;
-        const value = literal.replace(/\\([().])/g, "$1");
-        if (/command\(|write_file\(|tecbot-guard\.json|autoApproveAllowlist|TECBOT_AGY_/.test(value)) offenders.push(relative(src, path));
-      }
+      if (policyLiterals(readFileSync(path, "utf8")).length) offenders.push(relative(src, path));
     }
   }
   scan(src); expect(offenders).toEqual([]);
+});
+
+test("keeps captured fixtures free of private paths and source metadata; catches path leaks and capture-date drift", () => {
+  for (const name of ["expected.json", "source.json"]) {
+    const text = readFileSync(join(import.meta.dir, "fixtures/agy", name), "utf8");
+    for (const forbidden of ["/private/", "/var/folders/", "/Users/", "/home/", ".local/share", "dmz-agy-capture-"]) expect(text).not.toContain(forbidden);
+  }
+  const source = JSON.parse(readFileSync(join(import.meta.dir, "fixtures/agy/source.json"), "utf8")) as Record<string, unknown>;
+  expect(Object.keys(source).sort()).toEqual(["filter-agy-settings.sh", "generate-session-settings.sh", "hooks/install-guard-hook.sh", "session-settings.template.json"]);
+  for (const digest of Object.values(source)) expect(digest).toMatch(/^[0-9a-f]{64}$/);
 });

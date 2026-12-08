@@ -9,13 +9,26 @@ export type GuardResult = { ok: true } | { ok: false; step: string; message: str
 type Installed = { ok: true; hooksSha256: string } | { ok: false; step: string; message: string };
 const sha256 = (file: string): string => createHash("sha256").update(readFileSync(file)).digest("hex");
 function regular(file: string, executable = false): void {
-  if (!lstatSync(file).isFile()) throw new Error(`${file}: expected a regular file, not a symlink`);
+  if (!lstatSync(file).isFile()) throw new Error("expected a regular file, not a symlink");
   if (executable) accessSync(file, constants.X_OK);
+}
+// Only a missing path is absent. A dangling symlink is still a destination.
+function destination(file: string, directory = false): boolean {
+  let stat;
+  try { stat = lstatSync(file); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
+  }
+  if (directory ? !stat.isDirectory() : !stat.isFile()) {
+    throw new Error(directory ? "expected a real directory, not a symlink" : "expected a regular file, not a symlink");
+  }
+  return true;
 }
 function settingsObject(file: string): void {
   const data: unknown = JSON.parse(readFileSync(file, "utf8"));
-  if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error(`${file}: expected a JSON object`);
-  if (Object.keys(data).some(isTecbotKey)) throw new Error(`${file}: tecbot-prefixed settings key`);
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("expected a JSON object");
+  if (Object.keys(data).some(isTecbotKey)) throw new Error("tecbot-prefixed settings key");
 }
 export function installGuard(input: { worktree: string; guardDir: string; autoApprove: boolean; env: Env }): Installed {
   const directory = join(input.worktree, guardFiles.directory);
@@ -27,17 +40,21 @@ export function installGuard(input: { worktree: string; guardDir: string; autoAp
     regular(source);
     step = "tracked-agents"; file = directory;
     const tracked = git(input.worktree, ["ls-files", "--", guardFiles.directory], input.env);
-    if (tracked.code !== 0) throw new Error(`${directory}: git ls-files failed: ${tracked.stderr}`);
-    if (tracked.stdout) throw new Error(`${directory}: tracked entries; merge by hand`);
+    if (tracked.code !== 0) throw new Error(`git ls-files failed: ${tracked.stderr}`);
+    if (tracked.stdout) throw new Error("tracked entries; merge by hand");
+    step = "existing-directory"; file = directory;
+    destination(directory, true);
     step = "existing-hooks"; file = hooks;
-    if (existsSync(hooks) && !readFileSync(hooks).equals(readFileSync(source))) throw new Error(`${hooks}: exists and differs`);
+    if (destination(hooks) && !readFileSync(hooks).equals(readFileSync(source))) throw new Error("exists and differs");
+    step = "existing-state"; file = join(directory, guardFiles.state);
+    destination(file);
     step = "copy-hooks"; file = hooks;
     mkdirSync(directory, { recursive: true });
     copyFileSync(source, hooks);
     const hooksSha256 = sha256(hooks);
     step = "exclude";
     const common = git(input.worktree, ["rev-parse", "--path-format=absolute", "--git-common-dir"], input.env);
-    if (common.code !== 0 || !common.stdout) throw new Error(`${directory}: git common directory failed: ${common.stderr}`);
+    if (common.code !== 0 || !common.stdout) throw new Error(`git common directory failed: ${common.stderr}`);
     const exclude = join(common.stdout, "info", "exclude"); file = exclude;
     mkdirSync(dirname(exclude), { recursive: true });
     const text = existsSync(exclude) ? readFileSync(exclude, "utf8") : "";
@@ -47,7 +64,7 @@ export function installGuard(input: { worktree: string; guardDir: string; autoAp
     writeFileSync(join(directory, guardFiles.state), guardState(input.autoApprove));
     step = "status"; file = directory;
     const status = git(input.worktree, ["status", "--porcelain", "--", guardFiles.directory], input.env);
-    if (status.code !== 0 || status.stdout) throw new Error(`${directory}: git status is not empty: ${status.stderr || status.stdout}`);
+    if (status.code !== 0 || status.stdout) throw new Error(`git status is not empty: ${status.stderr || status.stdout}`);
     return { ok: true, hooksSha256 };
   } catch (error) {
     return { ok: false, step, message: `${file}: ${error instanceof Error ? error.message : String(error)}` };
