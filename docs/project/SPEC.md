@@ -1,6 +1,6 @@
 # Spec: Demerzel
 
-Spec revision: 0.20, 2026-12-07
+Spec revision: 0.21, 2026-12-08
 Frame: [revisão 0.4](FRAME.md)
 Referência Radiant: ba7011b4f75f0bb7a9bdcc122ec5b8168402960d
 
@@ -19,6 +19,8 @@ creates every worktree itself, prepares it, and only then starts the agent,
 and a dispatch holds a lock of its own task.
 
 Revision 0.19 launches units as tabs in the project's existing herdr workspace, for faelplg/demerzel#29.
+
+Revision 0.21 takes harness launch facts from the pinned Radiant adapters and launches agy-routed units with Demerzel's agy-only settings and the user's guard hook, for faelplg/demerzel#60 and #76 (UC-DMZ-01 and UC-DMZ-06).
 
 ## 1. Conceitos
 
@@ -42,7 +44,7 @@ nada do checkout Radiant.
 ```ts
 type Task = {
   id: string;            // ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$, nunca reutilizado no projeto
-  harness: string;       // chave do backend: "claude-code" | "codex"
+  harness: string;       // a Radiant adapter name; its cli and efforts come from the adapter facts
   model: string;         // ID completo, nunca alias
   effort?: string;       // registrado; omitido do lançamento se o harness não aceitar
   branch: string;        // nome completo, já com prefixo; validado por git check-ref-format
@@ -264,7 +266,14 @@ sem a variável. JSON, porque o Bun lê sem dependência e porque é o formato d
   "schema": 1,
   "herdr": {
     "session": "lab",
-    "workspace_labels": { "/Users/fael/workspaces/github/faelplg/radiant": "radiant-core" }
+    "workspace_labels": { "/path/to/radiant": "radiant-core" },
+    "launch": { "agy": {
+      "guard_dir": "/path/to/user/guard",
+      "trusted_workspaces": ["/path/to/project"],
+      "auto_approve_allowlist": false,
+      "path_prepend": ["/tmp/tecbot-agy/shim"],
+      "env": { "LC_ALL": "C" }
+    } }
   },
   "radiant": {
     "root": "/Users/fael/workspaces/github/faelplg/radiant",
@@ -292,6 +301,19 @@ sem a variável. JSON, porque o Bun lê sem dependência e porque é o formato d
   "Fix the herdr block of the Demerzel configuration and run again."
   Unknown herdr keys still refuse. Without a matching entry the label is
   the main checkout's directory basename, including from linked worktrees.
+- `herdr.launch` is optional and accepts only `agy`, an object with required
+  `guard_dir` (absolute path without control characters); optional
+  `trusted_workspaces` (unique absolute paths without control characters),
+  `auto_approve_allowlist` (boolean, default false), `path_prepend` (absolute
+  directories without `:` or control characters), and `env` (names matching
+  `^[A-Z_][A-Z0-9_]*$`, strings without control characters). `env` forbids
+  `PATH` and the five guard override variables listed in section 2.5.
+  Unknown keys refuse. Validation reads no path on disk. Every violation
+  refuses every command before effects with `config-invalid`, exit 2, an
+  English message naming `herdr.launch`, the offending key or index (keys
+  quoted with `JSON.stringify`) and the rule, never an env value. `next`:
+  "Fix the herdr block of the Demerzel configuration and run again."
+  `herdr.session` and `herdr.workspace_labels` retain their rules.
 - `radiant`: lido só pela integração. `root` é obrigatório para despachar
   unidades, não tem padrão e precisa ser um path absoluto; relativo é
   `config-invalid`. `branch_prefix` é opcional, padrão `radiant/`; só a
@@ -413,27 +435,120 @@ labels fails safe as `backend-unavailable`. The scenario records its version. O 
   primeiro efeito, o núcleo confere no snapshot que nenhum agente vivo usa o
   nome; se usa, a recusa é `agent-name-taken`. O nome é gravado no registro e
   nunca recalculado.
-- Tabela de lançamento, só para os dois harnesses com adapter Radiant:
+- Launch branches use the adapter's `cli`, never its harness name:
 
-  | Harness | `--kind` | Modelo | Esforço |
-  | --- | --- | --- | --- |
-  | `claude-code` | `claude` | `--model <id>` | `--effort <nível>` |
-  | `codex` | `codex` | `--model <id>` | `-c model_reasoning_effort=<nível>` |
+  | `cli` / `--kind` | Agent arguments after `--` |
+  | --- | --- |
+  | `claude` | `--worktree <name> --settings <hook> --model <id> [--effort <level>]` |
+  | `codex` | `-c check_for_update_on_startup=false --model <id> [-c model_reasoning_effort=<level>]` |
+  | `agy` | `--settings <settingsFile> [--mode plan] --model <id>` |
 
-  Every Codex launch also passes `-c check_for_update_on_startup=false`
-  before `--model`, so a pending update never stops it at Codex's update
-  prompt. The override applies only to that session; Codex started outside
-  Demerzel keeps the user's own update check.
+  The backend receives required facts as its third constructor argument:
+  `new HerdrBackend(env, config, { harnesses, access }, options?)`, with no
+  default facts. `harnesses` maps adapter names to `cli` and `efforts`;
+  `access` maps role names to `read` or `write`. `harnessSupport(h)` returns
+  `{ ok: true }` only for an own map entry with a supported cli and, for
+  agy, configured `herdr.launch.agy`. Otherwise `{ ok: false, reason }` is:
+  `no adapter launch facts for <h>`;
+  `<h> uses cli <cli>, which the herdr backend cannot launch`; or
+  `<h> uses cli agy, which needs herdr.launch.agy in the Demerzel configuration`.
+  Inherited names are unsupported. No harness or effort list lives in the
+  backend. Other commands use empty maps and never need Radiant.
+- Effort is passed only when included in the adapter's unique `efforts`.
+  Otherwise omit it and record, before effects,
+  `effort <level> is not in the adapter efforts of <h> (<list or "none">)`.
+  An empty list always omits effort. agy never receives an effort flag even
+  if a future adapter lists levels: record `cli agy takes no effort flag`.
+  Codex's update override remains session-only. Claude and Codex argv,
+  cwd and behavior remain unchanged from revision 0.20.
+- Demerzel adds no permission or bypass flags. For agy only, `--settings`
+  carries the session-only permissions below; `--mode plan` only restricts.
+  No other permission, mode or trust flag is passed, and no prompt answered.
+- For every supported cli, preparation records `cli` before effects.
+  For agy it also records `settingsFile: <logDir>/agy-settings.json`,
+  `guardDir`, `autoApprove`, `trustedWorkspaces`, `home` from backend HOME,
+  `access`, `mode` and the exact `tabEnv` pairs. Values are not re-read
+  from configuration for this task. `mode` is `plan` for read or absent
+  role access; otherwise null. Only `plan` produces exactly `--mode plan`;
+  no other mode exists. Claude and Codex never get mode or agy files/env.
+- The agy launch writes settings, installs the guard, synchronously records
+  `hooksSha256` through `onPreparation`, checks the guard, then creates the
+  tab at the worktree cwd, and starts the agent with the agy row above:
+  `herdr agent start <name> --kind agy --pane <pane> --timeout <ms> -- <args>`.
+  There is no worktree flag. A missing callback refuses before any herdr
+  call. A prep/check failure is `launch-failed`, exit 1, with `created`
+  exactly worktree, step/file in `backend_error`, and no herdr effect.
+  Tab confirmation and created order (tab, pane, agent) remain unchanged.
+- `Backend.launch` gains optional fourth parameter
+  `onPreparation?: (patch: Record<string, unknown>) => void`.
+  `LaunchPlan` carries the registry `logDir` and `role: task.request.role`;
+  `LaunchCheck` carries recorded `preparation`. While launching, the core
+  merges new patch keys, writes the record, and traces `wrote:preparation`
+  before the callback returns, with no history event. A repeated key is a
+  launch error with `source: "core"`: the callback records the refusal
+  without throwing, and the core returns it after launch returns, so the
+  catch for backend throws cannot misclassify it. Other backends may ignore it.
+- agy `tab create` adds one `--env NAME=VALUE` per pair in name order:
+  configured env; `TECBOT_AGY_AUTO_APPROVE=1` or `=0` from autoApprove;
+  empty `TECBOT_AGY_SETTINGS`, `TECBOT_AGY_ALLOWLIST`, `TECBOT_AGY_INBOX`,
+  `TECBOT_AGY_GUARD_LOG`; and PATH when path_prepend is configured, joined
+  with `:` before backend PATH. An absent/empty PATH adds no trailing `:`.
+  Empty guard values are treated as unset by the user's guard. If Z2
+  shows herdr refusing empty values, omit the four empty pairs, retain
+  auto-approve, and record the inheritance risk as a known limit. Z2 only
+  proves herdr accepts `--env K=`, not that a blank overrides a value
+  inherited by the pane from the server. Q4 checks the hook environment;
+  server inheritance remains a limitation unless separately demonstrated.
+- Launch and resume postconditions use recorded preparation, never current
+  facts or the harness name. `cli: claude` performs the identity check
+  above; `cli: agy` performs the read-only guard check below, requiring
+  recorded hooksSha256 (absence fails explicitly); other cli values pass
+  without a call. Legacy preparation without cli uses the Claude check
+  exactly when worktreeName is a string, otherwise passes. Missing or
+  changed guard files at resume mean launch-failed and no request sent.
+  Send, observation, recovery and close retain their rules; discard removes
+  the worktree with excluded .agents without force.
 
-  O backend só passa um nível de esforço que foi conferido na versão
-  instalada do CLI e registrado no Plan; qualquer outro é omitido do
-  lançamento, com o motivo gravado em `recorded`, antes do primeiro efeito.
-  The levels were last checked on Claude Code 2.1.286 (`low`, `medium`,
-  `high`, `xhigh` and `max`) and on Codex 0.166.0 (`minimal`, `low`,
-  `medium`, `high` and `xhigh`). The revision 0.16 probe ran on Codex
-  0.169.0 but did not check the levels again. O backend nunca passa
-  flags de permissão ou de bypass; o harness lançado usa a configuração do
-  próprio usuário, except for the Codex update check above.
+#### agy session preparation
+
+`src/herdr/agy/index.ts` exports only `writeAgySettings`, `installGuard`
+and `checkGuard` for launch and probe Q4. The Python guard is never ported.
+
+- `policy.ts` is the single typed source of agy settings: `agentMode: auto`,
+  `allowNonWorkspaceAccess: true`, the captured permissions (read-only Git,
+  reads and project checks allowed; push, commit, reset, checkout, rebase
+  and rm ask; sudo, rm -rf, .env and `<HOME>/.ssh` writes denied). No
+  settings key starts with `tecbot`, case-insensitive. It owns the guard
+  file names `.agents`, `hooks.json`, `tecbot-guard.json`, flag content
+  `{ "autoApproveAllowlist": <boolean> }`, and five override variables above.
+  No other source file holds those policy literals.
+- `writeAgySettings({ file, worktree, home, trustedWorkspaces })` refuses
+  empty/nonabsolute home or a tecbot-prefixed key before writing. It uses
+  trustedWorkspaces in order, then the worktree realpath if absent, fills
+  HOME in the .ssh deny, creates missing parent ancestors, and writes
+  indent-2 JSON with final newline via a temporary file in the same
+  directory and rename. Failure leaves an existing file untouched.
+  Return: `{ ok: true } | { ok: false, message }`.
+- `installGuard({ worktree, guardDir, autoApprove, env })` checks executable
+  regular agy-guard.py and regular hooks.json in guardDir; refuses tracked
+  .agents entries via Git and differing existing hooks.json; creates .agents
+  and copies hooks.json byte for byte; appends exactly one .agents/ line
+  to the common Git directory's info/exclude; writes the flag from
+  autoApprove with indent 2 and final newline; then requires empty
+  `git status --porcelain -- .agents`. Git uses core/git.ts. Stop at the
+  first failure without later writes, returning `{ ok: false, step, message }`;
+  success returns `{ ok: true, hooksSha256 }`.
+- `checkGuard({ worktree, guardDir, hooksSha256, autoApprove, settingsFile })`
+  uses lstat, read-only: .agents is a real directory; hooks.json is regular
+  and its SHA-256 matches; the regular flag file has exactly the expected
+  bytes; settingsFile is regular, contains a JSON object and no tecbot key;
+  the guard script is still executable and regular. Symlinks fail. Return
+  the first failure naming its file.
+- Only the user's guard directory owns the script, hook definition and
+  allowlist. Demerzel copies hooks.json at install, owns no guard deny
+  rules or allowlist, and never reads the owner's settings template at
+  runtime. Golden captures pin Demerzel settings to the manual tooling.
+
 - Startup bloqueado (`agent_not_ready`) deixa a tarefa `launched`, com
   `request_sent: false`, observada como `blocked`. O pedido sai depois por
   `resume`. No Claude Code, a pós-condição de lançamento é conferida também
@@ -640,8 +755,15 @@ incremento.
    sem exigir essas seções do contrato.
 6. **Roteamento.** Aplica às regras validadas a regra pedida por
    `--rule <id>`, ou `default` sem a flag:
-   - descarta candidatos sem suporte no backend ou cujo `provides.json` não
-     cobre os `requires` da unidade. Candidato sem adapter Radiant já é erro
+   - The catalog reads each candidate's nonempty whitespace-free `cli`,
+     unique nonempty string `efforts` (possibly empty), and each role's
+     `access` (`read` or `write`). Missing/malformed facts are validator-failed;
+     extra keys are ignored. After the gate and catalog read, prepareDispatch
+     calls its backend factory once with both maps, routes using its
+     harnessSupport, and returns that backend with the task. Earlier refusals
+     build no backend. Unsupported candidates are skipped with the exact
+     English reason from section 2.5, without adding a harness prefix;
+     candidates lacking required provides are also skipped. Candidato sem adapter Radiant já é erro
      de `check_dispatch.py`, que só aceita como adapter o diretório com
      `README.md`, `capabilities.json` e `provides.json`;
    - piso: a capacidade da unidade, ou, sem ela, a padrão do papel em
@@ -1001,6 +1123,13 @@ Recusas que esta Spec acrescenta, todas sem efeito:
   output captured by the core (section 2.6). Neither is sent to the harness
   or printed by Demerzel.
 
+- agy settings come only from Demerzel policy and user config; the hook
+  comes only from user guard_dir, never the project, task or Radiant.
+  The only permission exception is the per-task agy settings of section 2.5.
+- Env values travel on the herdr command line and are recorded: never use
+  them for secrets. Settings stay outside the worktree in logs/<id>/;
+  the flag stays under .agents, which the owner's guard denies to agy.
+
 ## 7. Verificação
 
 Cada teste nomeia o comportamento que protege e a regressão que o faria falhar
@@ -1138,6 +1267,22 @@ Cada teste nomeia o comportamento que protege e a regressão que o faria falhar
     adoption, with exact recovery detail and no-effect close refusal, and
     (c) an empty pre-agent-start tab is adopted and closed. Refusals publish
     no waiting recovery. Core still runs without Python or adapter imports.
+
+13. **Harness facts from the Radiant adapters and the agy launch
+    (faelplg/demerzel#60, #76).** TC-0006 section 11 owns the proofs:
+    unit 1 captures normalized golden settings/install/refusals, checks
+    owner files unchanged, tests byte parity, atomic writes, every refusal,
+    symlink/tampering checks and policy-literal confinement, and records
+    mutations of each rule. Check never calls owner scripts or guard logic.
+    Unit 2 proves adapter discovery (including a synthetic known/unknown
+    cli), access and effort validation, all no-effect config/support/prep
+    refusals, file and persistence order before tab create, pinned tab env,
+    legacy resume, guard tampering at resume, unchanged Claude/Codex argv,
+    core/process boundaries, and discard. Backend red proofs against 5318475
+    must fail by assertion; plan-mode removal must fail its assertion.
+    The isolated herdr scenario proves Z1-Z3; owner probes Q3/Q4 gate unit 2;
+    orchestrator smoke, CI and independent cross-vendor security critiques
+    finish acceptance. Each test names its behavior and regression.
 
 ## 8. Fora do primeiro incremento
 
@@ -1378,3 +1523,37 @@ owner. Esta revisão especifica o comportamento; não o implementa.
 | Question | Decision |
 | --- | --- |
 | Current Radiant reference | Move from `93d61c0e1f39025e55cc10049cc82c9854c04434` to `ba7011b4f75f0bb7a9bdcc122ec5b8168402960d` (Radiant v1.0.0, tagged 2026-12-07 after `faelplg/radiant#54` and `faelplg/radiant#98`), together with `faelplg/aikm#76` and `faelplg/quota-pill#21` as the first open-source maturity criterion of M8. Historical contracts, decisions, and verification reports retain the revisions they were written against |
+
+### Revision 0.21
+
+2026-12-08, TC-0006, for #60, #76 and #77. UC-DMZ-01 and UC-DMZ-06
+change in unit 2; unit 1 provides the uncalled preparation module.
+
+Demerzel itself never answers a permission prompt. For agy it only
+writes the session-only settings and installs the user's own guard
+hook; the hook decides each tool call, and any prompt that remains
+waits for a human, as the Frame says.
+
+| Decision | Approved choice and discarded alternative |
+| --- | --- |
+| Adapter facts (#60) | cli and efforts from the pin; discard backend harness/effort lists |
+| agy (#76) | Guard installed before the first command, check green and live Gemini smoke with model recorded; discard manual launch outside Demerzel |
+| O1 | TypeScript settings/preparation; supersedes configured before-tab shell scripts |
+| O2 | Permit agy session-only --settings; discard unrestricted permission/bypass flags |
+| O3 | Read-only agy roles use --mode plan now; discard deferral |
+| O4 | harnessSupport returns a reason; discard boolean-only support |
+| Split | Unit 1 prep/parity (#77), then unit 2 routing/launch (#60, #76); discard TypeScript guard because of security surface, unproven sandbox runtime and size |
+| Activation | Owner approved revision 5 and unit 1 Build on 2026-12-07; activation on PR1 branch, not a separate activation PR |
+| Composition | Factory after gate/catalog, passing facts/access; discard core facts, herdr reading Radiant, and mutable setters |
+| Resume | Recorded preparation; discard facts read on every command |
+| Guard checks | File integrity at launch/resume, not guard behavior reimplementation |
+| Settings location | logs/<id>/ outside worktree; discard worktree settings and parallel state tree |
+| Config | agy-only launch block, required user guard_dir; discard generic unused blocks and owner-specific defaults |
+| Guard source | User script/hook/allowlist only; discard emitting owner guard files or pinning a second allowlist |
+| Parity | Golden captures; discard owner scripts in check and handwritten expected values |
+| Filter | No tecbot keys emitted, writer refuses them; discard generate-then-filter |
+| Auto-approve | User config only, default off; discard owner's template as runtime source |
+| Unknown role | Plan mode; discard write fallback or unnecessary refusal |
+| Architecture | Unit 1 skip trailer; discard modelling an uncalled module |
+| Persistence | Synchronous onPreparation before tab; discard patch returned after effects |
+| Guard env | Pin auto-approve and blank overrides, with G4 fallback/limits; discard inheritance-only documentation or reading Demerzel's own env as hook env |

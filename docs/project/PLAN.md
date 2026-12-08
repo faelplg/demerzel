@@ -1,7 +1,7 @@
 # Plan: Demerzel
 
-Plan revision: 0.15, 2026-12-07
-Spec: [revision 0.20](SPEC.md)
+Plan revision: 0.16, 2026-12-08
+Spec: [revision 0.21](SPEC.md)
 Referência Radiant: ba7011b4f75f0bb7a9bdcc122ec5b8168402960d
 
 O comportamento está na Spec; este Plan só ordena os incrementos e diz que
@@ -36,6 +36,8 @@ Revision 0.13 gives increment 9 its Spec change and its Task Contract.
 Revision 0.14 closes increment 9.
 Revision 0.15 accompanies Spec 0.20 and the Radiant v1.0.0 pin of [faelplg/demerzel#52](https://github.com/faelplg/demerzel/issues/52).
 
+Revision 0.16 gives increment 15 its Spec change and its Task Contract.
+
 ## Feito
 
 - Frame 0.3 ([faelplg/demerzel#1](https://github.com/faelplg/demerzel/pull/1))
@@ -53,6 +55,18 @@ Revision 0.15 accompanies Spec 0.20 and the Radiant v1.0.0 pin of [faelplg/demer
 - 10, units view ([faelplg/demerzel#37](https://github.com/faelplg/demerzel/issues/37)): Spec 0.18 defines `demerzel units`, read-only and without the project lock. Real CLI tests against fixture consumers and Radiant at the pin prove contract selection, registry matching, dependency states, routing display, refusals and concurrent observation without state changes. `bun run check` passed 221 core and 280 CLI, herdr and Radiant integration tests, with no failures. Three independent critiques in Antigravity with Gemini 4 Argon: Spec PASS; Build PASS with one medium and two low findings, all fixed; then PASS with no findings.
 
 ## Próximos
+
+15. Harness facts and agy ([TC-0006](contracts/TC-0006-radiant-harness-adapters.md),
+    [#60](https://github.com/faelplg/demerzel/issues/60),
+    [#76](https://github.com/faelplg/demerzel/issues/76)):
+    unit 1, TypeScript session preparation and captured parity
+    ([#77](https://github.com/faelplg/demerzel/issues/77)); unit 2, adapter
+    facts/access, agy launch and plan mode after unit 1 merges and Q3/Q4 pass.
+    Unit 1 owns Spec 7 item 13 parity/refusal/mutation evidence; unit 2 owns
+    its routing, launch, persistence, scenario and red proofs. Independent
+    critiques, CI and owner smoke complete acceptance. Only the orchestrator
+    moves this increment to Feito after DONE.
+
 
 Do incremento 4 em diante, cada um termina com `bun run check` passando e a
 evidência listada. "Contrato" marca incrementos com risco real, que precisam
@@ -101,6 +115,9 @@ um o lista no contrato como blocker externo.
 | `~/.config/demerzel/config.json` com `herdr.session` e `radiant.root` | Owner, pelo dotfiles | 4 |
 | `~/.config/radiant/routing.json` com Claude Code e Codex | Owner, pelo dotfiles | 5 |
 | Pin do Demerzel igual ao checkout Radiant da máquina | Este repositório | cada Build |
+| Demerzel config.json with herdr.launch.agy (C3), through dotfiles | Owner | Unit 2 |
+| `/tmp/tecbot-agy/shim/zsh -> /bin/zsh`, recreated after reboot with `mkdir -p /tmp/tecbot-agy/shim && ln -sfn /bin/zsh /tmp/tecbot-agy/shim/zsh` | Owner | Unit 2 |
+| Probes Q3 and Q4 of TC-0006 section 11, recorded in the unit 2 report | Orchestrator with owner | After unit 1, before unit 2 |
 
 ## Conferido para a Spec
 

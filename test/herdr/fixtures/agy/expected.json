@@ -1,0 +1,57 @@
+{
+  "generate": {
+    "code": 0,
+    "stdout": "<REPO>/../generated.json\n",
+    "stderr": ""
+  },
+  "filter": {
+    "code": 0,
+    "stdout": "<REPO>/../filtered.json\n",
+    "stderr": ""
+  },
+  "first": {
+    "code": 0,
+    "stdout": "guard installed: <WORKTREE>/.agents/hooks.json (excluded via <REPO>/.git/info/exclude)\n",
+    "stderr": ""
+  },
+  "second": {
+    "code": 0,
+    "stdout": "guard installed: <WORKTREE>/.agents/hooks.json (excluded via <REPO>/.git/info/exclude)\n",
+    "stderr": ""
+  },
+  "trackedRefusal": {
+    "code": 1,
+    "stdout": "",
+    "stderr": "refusing: <WORKTREE> tracks .agents/ (merge by hand)\n"
+  },
+  "differingRefusal": {
+    "code": 1,
+    "stdout": "",
+    "stderr": "refusing: <WORKTREE>/.agents/hooks.json exists and differs\n"
+  },
+  "generated": "{\n  \"agentMode\": \"auto\",\n  \"allowNonWorkspaceAccess\": true,\n  \"tecbotAutoApproveAllowlist\": true,\n  \"trustedWorkspaces\": [\n    \"<TRUSTED_0>\",\n    \"<TRUSTED_1>\",\n    \"<TRUSTED_2>\",\n    \"<TRUSTED_3>\",\n    \"<TRUSTED_4>\",\n    \"<TRUSTED_5>\",\n    \"<TRUSTED_6>\",\n    \"<TRUSTED_7>\",\n    \"<TRUSTED_8>\",\n    \"<WORKTREE>\"\n  ],\n  \"permissions\": {\n    \"allow\": [\n      \"command(git status)\",\n      \"command(git diff)\",\n      \"command(git log)\",\n      \"command(git show)\",\n      \"command(git branch)\",\n      \"command(git rev-parse)\",\n      \"command(rg)\",\n      \"command(ls)\",\n      \"command(cat)\",\n      \"command(head)\",\n      \"command(bun run typecheck)\",\n      \"command(regex:bun run lint(:.*)?)\",\n      \"command(bun test)\",\n      \"command(regex:bun run test(:.*)?)\",\n      \"command(bun run check)\",\n      \"command(regex:DEMERZEL_RADIANT_ROOT=\\\\S+ bun run check)\",\n      \"command(bun run scenario:herdr)\",\n      \"command(python3 -m pytest)\",\n      \"command(python3 -m unittest)\",\n      \"command(python3 validators/check_repository.py)\",\n      \"command(swift build -c release --package-path app)\"\n    ],\n    \"ask\": [\n      \"command(git push)\",\n      \"command(git commit)\",\n      \"command(git reset)\",\n      \"command(git checkout)\",\n      \"command(git rebase)\",\n      \"command(rm)\"\n    ],\n    \"deny\": [\n      \"command(sudo)\",\n      \"command(rm -rf)\",\n      \"write_file(.env)\",\n      \"write_file(<HOME>/.ssh)\"\n    ]\n  }\n}\n",
+  "filtered": "{\n  \"agentMode\": \"auto\",\n  \"allowNonWorkspaceAccess\": true,\n  \"trustedWorkspaces\": [\n    \"<TRUSTED_0>\",\n    \"<TRUSTED_1>\",\n    \"<TRUSTED_2>\",\n    \"<TRUSTED_3>\",\n    \"<TRUSTED_4>\",\n    \"<TRUSTED_5>\",\n    \"<TRUSTED_6>\",\n    \"<TRUSTED_7>\",\n    \"<TRUSTED_8>\",\n    \"<WORKTREE>\"\n  ],\n  \"permissions\": {\n    \"allow\": [\n      \"command(git status)\",\n      \"command(git diff)\",\n      \"command(git log)\",\n      \"command(git show)\",\n      \"command(git branch)\",\n      \"command(git rev-parse)\",\n      \"command(rg)\",\n      \"command(ls)\",\n      \"command(cat)\",\n      \"command(head)\",\n      \"command(bun run typecheck)\",\n      \"command(regex:bun run lint(:.*)?)\",\n      \"command(bun test)\",\n      \"command(regex:bun run test(:.*)?)\",\n      \"command(bun run check)\",\n      \"command(regex:DEMERZEL_RADIANT_ROOT=\\\\S+ bun run check)\",\n      \"command(bun run scenario:herdr)\",\n      \"command(python3 -m pytest)\",\n      \"command(python3 -m unittest)\",\n      \"command(python3 validators/check_repository.py)\",\n      \"command(swift build -c release --package-path app)\"\n    ],\n    \"ask\": [\n      \"command(git push)\",\n      \"command(git commit)\",\n      \"command(git reset)\",\n      \"command(git checkout)\",\n      \"command(git rebase)\",\n      \"command(rm)\"\n    ],\n    \"deny\": [\n      \"command(sudo)\",\n      \"command(rm -rf)\",\n      \"write_file(.env)\",\n      \"write_file(<HOME>/.ssh)\"\n    ]\n  }\n}\n",
+  "guardState": "{\n  \"autoApproveAllowlist\": true\n}\n",
+  "hooksByteEqual": true,
+  "excludeFirst": [
+    "# git ls-files --others --exclude-from=.git/info/exclude",
+    "# Lines that start with '#' are comments.",
+    "# For a project mostly in C, the following would be a good set of",
+    "# exclude patterns (uncomment them if you want to use them):",
+    "# *.[oa]",
+    "# *~",
+    ".agents/",
+    ""
+  ],
+  "excludeSecond": [
+    "# git ls-files --others --exclude-from=.git/info/exclude",
+    "# Lines that start with '#' are comments.",
+    "# For a project mostly in C, the following would be a good set of",
+    "# exclude patterns (uncomment them if you want to use them):",
+    "# *.[oa]",
+    "# *~",
+    ".agents/",
+    ""
+  ],
+  "ownerFilesUnchanged": true
+}
