@@ -1,7 +1,7 @@
 # Plan: Demerzel
 
-Plan revision: 0.15, 2026-12-07
-Spec: [revision 0.20](SPEC.md)
+Plan revision: 0.16, 2026-12-08
+Spec: [revision 0.21](SPEC.md)
 Referência Radiant: ba7011b4f75f0bb7a9bdcc122ec5b8168402960d
 
 O comportamento está na Spec; este Plan só ordena os incrementos e diz que
@@ -52,7 +52,21 @@ Revision 0.15 accompanies Spec 0.20 and the Radiant v1.0.0 pin of [faelplg/demer
 - 9, herdr workspace tabs ([faelplg/demerzel#29](https://github.com/faelplg/demerzel/issues/29), [faelplg/demerzel#66](https://github.com/faelplg/demerzel/pull/66), [faelplg/demerzel#67](https://github.com/faelplg/demerzel/pull/67)): TC-0005 in DONE. Dispatched units open as `<task id> <agent name>` tabs in the project's existing herdr workspace found by label (`herdr.workspace_labels` override), `dispatch` refuses missing or ambiguous workspaces without effects, `close` closes only the unit's tab and never the workspace, and `snapshot()`, recovery and `close` track each unit by its own tab with scoped ownership fallback. The herdr scenario passed 30/30 on herdr 0.9.5 (`ownerSessionsTouched: false`), and in the smoke both harnesses ran concurrently in one workspace (`shared_workspace=true`, `both_working=true`, 10/10 short launches and returns, preparation and postcondition checks, closes exit 0). One independent critique in `agy` with Gemini 4 Neon High returned FAIL on Z6/Z7 proof gaps, fixed in the follow-up; the PR #67 description states "Confirmation review PASS" from the same model, and the confirmation re-run PASS is recorded in docs/project/verification/2026-11-25-tc-0005-critique-confirm.md.
 - 10, units view ([faelplg/demerzel#37](https://github.com/faelplg/demerzel/issues/37)): Spec 0.18 defines `demerzel units`, read-only and without the project lock. Real CLI tests against fixture consumers and Radiant at the pin prove contract selection, registry matching, dependency states, routing display, refusals and concurrent observation without state changes. `bun run check` passed 221 core and 280 CLI, herdr and Radiant integration tests, with no failures. Three independent critiques in Antigravity with Gemini 4 Argon: Spec PASS; Build PASS with one medium and two low findings, all fixed; then PASS with no findings.
 
+Revision 0.16 gives increment 15 its Spec change and its Task Contract.
+
 ## Próximos
+
+15. Harness facts and agy ([TC-0006](contracts/TC-0006-radiant-harness-adapters.md),
+    [#60](https://github.com/faelplg/demerzel/issues/60),
+    [#76](https://github.com/faelplg/demerzel/issues/76)):
+    unit 1, TypeScript session preparation and captured parity
+    ([#77](https://github.com/faelplg/demerzel/issues/77)); unit 2, adapter
+    facts/access, agy launch and plan mode after unit 1 merges and Q3/Q4 pass.
+    Unit 1 owns Spec 7 item 13 parity/refusal/mutation evidence; unit 2 owns
+    its routing, launch, persistence, scenario and red proofs. Independent
+    critiques, CI and owner smoke complete acceptance. Only the orchestrator
+    moves this increment to Feito after DONE.
+
 
 Do incremento 4 em diante, cada um termina com `bun run check` passando e a
 evidência listada. "Contrato" marca incrementos com risco real, que precisam
@@ -101,6 +115,9 @@ um o lista no contrato como blocker externo.
 | `~/.config/demerzel/config.json` com `herdr.session` e `radiant.root` | Owner, pelo dotfiles | 4 |
 | `~/.config/radiant/routing.json` com Claude Code e Codex | Owner, pelo dotfiles | 5 |
 | Pin do Demerzel igual ao checkout Radiant da máquina | Este repositório | cada Build |
+| Demerzel config.json with herdr.launch.agy (C3), through dotfiles | Owner | Unit 2 |
+| `/tmp/tecbot-agy/shim/zsh -> /bin/zsh`, recreated after reboot with `mkdir -p /tmp/tecbot-agy/shim && ln -sfn /bin/zsh /tmp/tecbot-agy/shim/zsh` | Owner | Unit 2 |
+| Probes Q3 and Q4 of TC-0006 section 11, recorded in the unit 2 report | Orchestrator with owner | After unit 1, before unit 2 |
 
 ## Conferido para a Spec
 
