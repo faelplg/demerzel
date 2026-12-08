@@ -25,6 +25,7 @@ export render these keys; generated prose also includes them for every view.
 | `uc_dmz_04` | UC-DMZ-04 - close a task | [Numbered steps](generated/text-alternatives.md#uc-dmz-04---close-a-task) |
 | `uc_dmz_05` | UC-DMZ-05 - refuse with no effect | [Numbered steps](generated/text-alternatives.md#uc-dmz-05---refuse-with-no-effect) |
 | `uc_dmz_06` | UC-DMZ-06 - resume after a task is blocked | [Numbered steps](generated/text-alternatives.md#uc-dmz-06---resume-after-a-task-is-blocked) |
+| `uc_dmz_07` | UC-DMZ-07 - diagnose local setup | [Numbered steps](generated/text-alternatives.md#uc-dmz-07---diagnose-local-setup) |
 
 Use the generated numbered steps as the textual use cases alongside the dynamic
 diagrams. Their order comes from JSON `flow`, including typed replies. Cite
@@ -131,6 +132,17 @@ backend failure refuses. The stored initial request is sent once, with
 `request_sent: unknown` recorded first. True or unknown already recorded refuses
 another resume; uncertain delivery requires human inspection.
 
+UC-DMZ-07 covers `doctor` in [Spec 0.23](../project/SPEC.md) for
+[faelplg/demerzel#79](https://github.com/faelplg/demerzel/issues/79).
+The CLI checks local prerequisites, probes the configured herdr session and
+resolves the workspace label from its snapshot. Doctor queries
+`python3 --version` from `/` through `src/radiant/python.ts`. The Radiant
+integration reuses the pin gate and compares commits through Git on a
+revision mismatch.
+The CLI reads the two harnesses' login status and main checkout trust and
+reports the resulting states. It never opens a task, takes a project lock
+or writes to the registry.
+
 ## Dashboard state provenance
 
 Read `demerzel status --json` through [CLI render](../../src/cli/run.ts),
@@ -186,7 +198,7 @@ DEMERZEL_RADIANT_ROOT=/path/to/clean/radiant-at-pin bun run check
 ```
 
 The pin and byte verification run before upstream tools execute. The text check
-also checks six flow IDs, every dynamic step kind, legends, external cues and
+also checks seven flow IDs, every dynamic step kind, legends, external cues and
 the system boundary. It compares regenerated text in a temporary directory;
 unchanged input makes `--write` a byte-for-byte no-op. The root project config
 excludes dependencies, `.claude/`, `.radiant/` and `.git/`. The empty theme and

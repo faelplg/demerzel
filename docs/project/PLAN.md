@@ -1,7 +1,7 @@
 # Plan: Demerzel
 
-Plan revision: 0.17, 2026-12-08
-Spec: [revision 0.22](SPEC.md)
+Plan revision: 0.18, 2026-12-08
+Spec: [revision 0.23](SPEC.md)
 Referência Radiant: 18e9b251e2d2816dc35bba8f317d90c26f2b413f
 
 O comportamento está na Spec; este Plan só ordena os incrementos e diz que
@@ -39,6 +39,8 @@ Revision 0.15 accompanies Spec 0.20 and the Radiant v1.0.0 pin of [faelplg/demer
 Revision 0.16 gives increment 15 its Spec change and its Task Contract.
 Revision 0.17 accompanies Spec 0.22 and the Radiant pin 18e9b25 (`18e9b251e2d2816dc35bba8f317d90c26f2b413f`), by Rafael's explicit decision on 2026-12-08, together with AIKM and quota-pill after [faelplg/radiant#99](https://github.com/faelplg/radiant/pull/99); no runtime change for Demerzel.
 
+Revision 0.18 records the setup diagnosis increment and its verification.
+
 ## Feito
 
 - Frame 0.3 ([faelplg/demerzel#1](https://github.com/faelplg/demerzel/pull/1))
@@ -68,6 +70,11 @@ Revision 0.17 accompanies Spec 0.22 and the Radiant pin 18e9b25 (`18e9b251e2d281
     critiques, CI and owner smoke complete acceptance. Only the orchestrator
     moves this increment to Feito after DONE.
 
+
+16. Read-only setup diagnosis
+    ([faelplg/demerzel#79](https://github.com/faelplg/demerzel/issues/79),
+    UC-DMZ-07). Verify AC1-AC9, the installed symlink, the process boundary
+    and the architecture model. Record restored mutation runs before review.
 
 Do incremento 4 em diante, cada um termina com `bun run check` passando e a
 evidência listada. "Contrato" marca incrementos com risco real, que precisam

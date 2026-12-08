@@ -57,11 +57,12 @@ function failed(message: string): Failure {
 // `PASS: Radiant <commit>; pin and paths checked.` That commit is the pin the
 // gate validated, so the base map is compared with it and the caller map is
 // never read again after the gate (finding 1 of the independent critique).
+const REVISION_MISMATCH = "HOLD: checkout revision differs from the pin; do not update the pin automatically";
 const PASS = /^PASS: Radiant ([0-9a-f]{40}|[0-9a-f]{64});/;
 
 // Spec 3, item 2: `0` with a `PASS:` line on stdout passes; `1` with a
 // `HOLD:` line on stderr is pin-mismatch, with that line in the message.
-export function checkProject(root: string, project: string, env: Env): { ok: true; pin: string } | { ok: false; failure: Failure } {
+export function checkProject(root: string, project: string, env: Env): { ok: true; pin: string } | { ok: false; failure: Failure; revisionMismatch?: boolean } {
   const what = `check_project.py ${project}`;
   const run = runPython(script(root, "check_project.py"), [project], { env, cwd: project });
   if (run.kind === "exited" && run.code === 0) {
@@ -71,7 +72,7 @@ export function checkProject(root: string, project: string, env: Env): { ok: tru
   if (run.kind === "exited" && run.code === 1) {
     const hold = lines(run.stderr).find((line) => line.startsWith("HOLD:"));
     if (hold !== undefined) {
-      return { ok: false, failure: { code: "pin-mismatch", message: `o gate de pin do Radiant não passou: ${hold}`, next: "Ponha o projeto e o checkout Radiant da máquina no mesmo pin, limpo, e despache de novo." } };
+      return { ok: false, revisionMismatch: hold === REVISION_MISMATCH, failure: { code: "pin-mismatch", message: `o gate de pin do Radiant não passou: ${hold}`, next: "Ponha o projeto e o checkout Radiant da máquina no mesmo pin, limpo, e despache de novo." } };
     }
   }
   return { ok: false, failure: failed(describe(run, what, true)) };

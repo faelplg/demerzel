@@ -11,7 +11,7 @@ assert(model, 'Missing demerzel-current project');
 const views = model.views;
 for (const id of ['index', 'containers', 'core_components']) assert(views[id]?.nodes.length, `Missing ${id}`);
 let steps = 0;
-for (let i = 1; i <= 6; i++) {
+for (let i = 1; i <= 7; i++) {
   const id = `uc_dmz_0${i}`;
   const view = views[id];
   assert(view?.title.includes(`UC-DMZ-0${i}`) && view.flow?.length, `Missing numbered use case ${id}`);
@@ -39,4 +39,4 @@ for (const view of Object.values(views) as any[]) {
     if (node.kind === 'container' && !node.children.length) assert(node.shape === 'rectangle' && node.notation === 'Container', `${node.id} has unexpected container notation`);
   }
 }
-console.log(`PASS: context, containers, Core components, six use cases and ${steps} typed steps; legends and external cues.`);
+console.log(`PASS: context, containers, Core components, seven use cases and ${steps} typed steps; legends and external cues.`);

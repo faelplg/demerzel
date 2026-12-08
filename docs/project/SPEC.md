@@ -1,6 +1,6 @@
 # Spec: Demerzel
 
-Spec revision: 0.22, 2026-12-08
+Spec revision: 0.23, 2026-12-08
 Frame: [revisão 0.4](FRAME.md)
 Referência Radiant: 18e9b251e2d2816dc35bba8f317d90c26f2b413f
 
@@ -21,6 +21,9 @@ and a dispatch holds a lock of its own task.
 Revision 0.19 launches units as tabs in the project's existing herdr workspace, for faelplg/demerzel#29.
 
 Revision 0.21 takes harness launch facts from the pinned Radiant adapters and launches agy-routed units with Demerzel's agy-only settings and the user's guard hook, for faelplg/demerzel#60 and #76 (UC-DMZ-01 and UC-DMZ-06).
+
+Revision 0.23 adds the read-only setup command `demerzel doctor` for
+[faelplg/demerzel#79](https://github.com/faelplg/demerzel/issues/79) (UC-DMZ-07).
 
 ## 1. Conceitos
 
@@ -1040,6 +1043,39 @@ On an already closed task it only repeats discard and makes no backend call.
 - `2`: recusa da matriz acima. `task-working` vale mesmo com o retorno
   presente, porque fechar mataria trabalho em curso.
 
+### `demerzel doctor [--json]`
+
+Run from a consumer project. Doctor returns the standard envelope with
+empty `tasks` and a `checks` list. Each check has `id`, `status` (`ok`,
+`warn`, `fail` or `unknown`), an English `message` and a `fix` (a command
+or human step for every warning and failure; otherwise it may be null).
+Text output prints one line per check and a final count by status.
+A completed report has `ok: true` and no refusal. It exits 1 for any failed
+check and 0 otherwise. Invalid arguments use the `usage-invalid` refusal
+with exit 2 and an empty `checks` list.
+
+- Verify the running Bun version and look for Bun, Git, python3 and
+  Demerzel on PATH. Python 3.9.0 or newer passes. Pre-releases sort
+  before their final release. An older version or absent executable
+  fails. An unconfirmed version reports unknown.
+  An invalid user configuration fails the corresponding diagnostic checks.
+- Use the configured herdr session and the existing probe and snapshot.
+  Resolve the workspace label for the main checkout with the ordinary
+  lookup. A missing workspace and an ambiguous label have separate fixes.
+  Doctor displays the checkout relative to HOME as `~` or `~/...`, or
+  uses the checkout directory name when it is outside HOME, HOME is
+  unset, or HOME resolves to `/`. Configured workspace labels are displayed
+  as configured.
+- Check Claude Code and Codex login and trust for the real main checkout,
+  including when invoked from a linked worktree. Missing or unrecognized
+  evidence warns. agy login and trust need human confirmation. The shim
+  reports unknown until the agy launch configuration is available.
+- Use the Radiant pin gate on the caller checkout. A revision mismatch
+  names the checkout commit and project pin. A clean checkout with at least
+  one changed path, all under `.github/`, warns. Local changes, identical
+  trees at distinct commits, other differences and an absent pin commit
+  fail.
+
 ## 5. Recusas
 
 Todas saem com `2` e não criam nem mudam nada: nenhum arquivo de tarefa,
@@ -1129,6 +1165,25 @@ Recusas que esta Spec acrescenta, todas sem efeito:
 - Env values travel on the herdr command line and are recorded: never use
   them for secrets. Settings stay outside the worktree in logs/<id>/;
   the flag stays under .agents, which the owner's guard denies to agy.
+
+- Doctor uses PATH lookups, Git through `src/core/git.ts` with optional
+  locks and lazy fetch disabled, the existing Radiant pin gate, and herdr's
+  existing `status --json` probe and `api snapshot` read. It takes no
+  project lock and writes no file, registry entry or herdr state.
+- The existing Python process boundary in `src/radiant/python.ts` also
+  permits the fixed `python3 --version` query. It resolves python3 on the
+  caller's PATH from `/` and runs there with no shell, a timeout, bounded
+  output and `PYTHONDONTWRITEBYTECODE=1`. Doctor returns only the parsed numeric
+  version or a check status.
+- The process boundary permits `src/cli/doctor-login.ts` to run only the
+  fixed `claude auth status --json` and `codex login status` argv, with
+  no shell, bounded output and a timeout. Both probes receive `HOME`,
+  `PATH` and `LC_ALL=C`. The Claude Code probe also receives a non-empty
+  caller `USER` for keychain lookup. Doctor resolves and runs each probe
+  from HOME, falling back to `/`. It reads
+  trust only from the default Claude Code JSON and Codex TOML files.
+  It reports only the interpreted login and trust states. It emits no
+  harness output, private file paths or secrets, and does not run agy.
 
 ## 7. Verificação
 
@@ -1283,6 +1338,14 @@ Cada teste nomeia o comportamento que protege e a regressão que o faria falhar
     The isolated herdr scenario proves Z1-Z3; owner probes Q3/Q4 gate unit 2;
     orchestrator smoke, CI and independent cross-vendor security critiques
     finish acceptance. Each test names its behavior and regression.
+
+14. **Read-only setup diagnosis (#79, UC-DMZ-07).** Exercise AC1-AC9
+    through the CLI with temporary HOME and XDG configuration, fake herdr
+    and harnesses, and local Git fixtures. Check the pin-equivalent,
+    CI-only, non-CI and missing pin cases, linked checkout trust, separate
+    workspace errors, JSON and text exits, and a temporary executable
+    symlink. Compare file and herdr state, test secret markers and record
+    a restored failing mutation for each criterion.
 
 ## 8. Fora do primeiro incremento
 
@@ -1567,3 +1630,12 @@ waits for a human, as the Frame says.
 | Current Radiant reference | Move from `ba7011b4f75f0bb7a9bdcc122ec5b8168402960d` to `18e9b251e2d2816dc35bba8f317d90c26f2b413f`, together with AIKM and quota-pill. Rafael approved the coordinated move after [faelplg/radiant#99](https://github.com/faelplg/radiant/pull/99) moved Radiant main and `demerzel units` refused with `pin-mismatch` because the machine's Radiant checkout is at `18e9b251e2d2816dc35bba8f317d90c26f2b413f` |
 | Revision comparison | Only `.github/tests/release-deployment.test.sh` and `.github/workflows/release-deployment.yml` changed, recording published releases as production deployments. No Constitution, capability, adapter, validator or routing changes; no runtime change for Demerzel |
 | Execution history | The active TC-0006 contract retains `ba7011b4f75f0bb7a9bdcc122ec5b8168402960d`, the reference it started with. Historical contracts, verification reports and earlier revision entries retain their applied commits |
+
+### Revision 0.23
+
+2026-12-08, [faelplg/demerzel#79](https://github.com/faelplg/demerzel/issues/79),
+UC-DMZ-07. Add `doctor` and document the executable symlink. Reuse the
+pin gate, herdr probe and workspace resolution. Display checkout references
+without absolute paths and verify Python 3.9 or newer. Section 6 permits
+the bounded login status probes and the fixed version query in the existing
+Python process boundary. The dispatch gate still requires the exact pin.

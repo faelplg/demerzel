@@ -5,6 +5,7 @@ import { HerdrBackend } from "../herdr/backend.ts";
 import { parseHerdrConfig } from "../herdr/config.ts";
 import { prepareDispatch, units, unitsRefusal, type UnitsEnvelope } from "../radiant/index.ts";
 import { parse, UNITS_HELP, USAGE } from "./args.ts";
+import { doctor, type DoctorEnvelope } from "./doctor.ts";
 import { formatText } from "./text.ts";
 
 export type CliOutcome = { code: 0 | 1 | 2; stdout: string; stderr: string };
@@ -13,8 +14,9 @@ function refusalEnvelope(command: string, code: string, message: string, next: s
   return { ok: false, command, tasks: [], refusal: { code, message, next, hold: false } };
 }
 
-function render(code: 0 | 1 | 2, envelope: Envelope | UnitsEnvelope, json: boolean): CliOutcome {
+function render(code: 0 | 1 | 2, envelope: Envelope | UnitsEnvelope | DoctorEnvelope, json: boolean): CliOutcome {
   if (envelope.command === "units" && !("units" in envelope)) envelope = unitsRefusal(envelope);
+  if (envelope.command === "doctor" && !("checks" in envelope)) envelope = { ...envelope, checks: [] };
   if (json) return { code, stdout: `${JSON.stringify(envelope)}\n`, stderr: "" };
   return { code, ...formatText(envelope) };
 }
@@ -26,10 +28,14 @@ export async function runCommand(argv: readonly string[], env: Env, cwd: string)
   if (argv.length === 2 && argv[0] === "units" && argv[1] === "--help") return { code: 0, stdout: `${UNITS_HELP}\n`, stderr: "" };
   const parsed = parse(argv);
   if (!parsed.ok) {
-    const envelope = refusalEnvelope(parsed.command, "usage-invalid", parsed.message, `Uso:\n${USAGE}`);
+    const envelope = refusalEnvelope(parsed.command, "usage-invalid", parsed.message, `${parsed.command === "doctor" ? "Usage" : "Uso"}:\n${USAGE}`);
     return render(2, envelope, parsed.json);
   }
   const p = parsed.parsed;
+  if (p.command === "doctor") {
+    const outcome = await doctor(cwd, env);
+    return render(outcome.code, outcome.envelope, p.json);
+  }
   const config = loadConfig(env);
   if (!config.ok) return render(2, refusalEnvelope(p.command, "config-invalid", config.message, "Corrija a configuração do Demerzel e rode de novo."), p.json);
   const herdr = parseHerdrConfig(config.config.herdr);
