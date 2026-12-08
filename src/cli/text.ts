@@ -16,7 +16,6 @@ function line(task: TaskView, command: string): string {
 export function formatText(envelope: Envelope | UnitsEnvelope | DoctorEnvelope): { stdout: string; stderr: string } {
   if (envelope.refusal !== null) {
     const r = envelope.refusal;
-    if (envelope.command === "doctor") return { stdout: "", stderr: `Refusal ${r.code}: ${r.message}\n${r.next}\n` };
     return { stdout: "", stderr: `Refusal ${r.code}${r.hold ? " (hold)" : ""}: ${r.message}\n${r.next}\n` };
   }
   if ("checks" in envelope) {

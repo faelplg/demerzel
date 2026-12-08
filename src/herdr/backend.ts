@@ -74,10 +74,10 @@ export function hookSettings(plan: LaunchPlan): string {
 export function redact(message: string, request: string): string {
   // Short pieces are left alone: removing a one-letter request would
   // garble every word of the diagnosis.
-  let out = request.trim().length >= 8 ? message.split(request).join("[pedido]") : message;
+  let out = request.trim().length >= 8 ? message.split(request).join("[request]") : message;
   for (const line of request.split("\n")) {
     const piece = line.trim();
-    if (piece.length >= 8) out = out.split(piece).join("[pedido]");
+    if (piece.length >= 8) out = out.split(piece).join("[request]");
   }
   return out;
 }
@@ -148,7 +148,7 @@ export class HerdrBackend implements Backend {
     const unique = (kind: string, ids: string[]): void => {
       const seen = new Set<string>();
       for (const id of ids) {
-        if (seen.has(id)) broken(`${kind} ${id} repetido`);
+        if (seen.has(id)) broken(`duplicate ${kind} ${id}`);
         seen.add(id);
       }
     };
@@ -172,7 +172,7 @@ export class HerdrBackend implements Backend {
       const label = text(t, "label") ?? broken(`Tab ${id} has no label`);
       return { id, workspace, label, number: number as number };
     });
-    unique("aba", tabRows.map((t) => t.id));
+    unique("tab", tabRows.map((t) => t.id));
     const taskLabels = tabRows.filter((t) => TASK_LABEL.test(t.label)).map((t) => JSON.stringify([t.workspace, t.label]));
     if (new Set(taskLabels).size !== taskLabels.length) broken("Duplicate task tab label in one workspace");
     const tabById = new Map(tabRows.map((t) => [t.id, t]));
@@ -205,7 +205,7 @@ export class HerdrBackend implements Backend {
       }
       return [{ name, status, pane, tab: listed?.tab ?? ident(a, "tab_id") }];
     });
-    unique("agente", agents.map((a) => a.name));
+    unique("agent", agents.map((a) => a.name));
     const tabs = tabRows.map(({ id, workspace, label }) => {
       const ownPanes = paneRows.filter((p) => p.tab === id);
       const withAgent = ownPanes.filter((p) => agents.some((a) => a.pane === p.id));

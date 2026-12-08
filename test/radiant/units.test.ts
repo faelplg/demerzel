@@ -341,8 +341,8 @@ describe("read-only contract units (Spec 7.11)", () => {
       message: `.radiant.json at base commit ${commit} ${reason}`, next: "Dispatch from a base that already has the validated pin." });
   });
 
-  // Protects: shared Radiant config refusals retain dispatch's Portuguese
-  // message and next step. Fails if units mixes languages or changes advice.
+  // Protects: units and dispatch share English Radiant config messages.
+  // Fails if units changes the message or next step.
   test.each([
     [{}, "radiant-root-missing", "the configuration is missing radiant.root, the machine's Radiant checkout", "Set radiant.root to the machine's Radiant checkout in the Demerzel configuration."],
     [{ root: "relative" }, "config-invalid", "radiant.root must be an absolute path", "Fix the radiant block of the Demerzel configuration and run again."],

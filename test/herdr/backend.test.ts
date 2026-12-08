@@ -6,7 +6,7 @@ import { BackendError, type LaunchPlan } from "../../src/core/backend.ts";
 import type { Created } from "../../src/core/types.ts";
 import { git } from "../../src/core/git.ts";
 import { resolveProject } from "../../src/core/project.ts";
-import { HerdrBackend, hookSettings, shQuote, versionAtLeast } from "../../src/herdr/backend.ts";
+import { HerdrBackend, hookSettings, redact, shQuote, versionAtLeast } from "../../src/herdr/backend.ts";
 import { parseHerdrConfig } from "../../src/herdr/config.ts";
 import { prepareFixture } from "../core/helpers/prepare-fixture.ts";
 import { sandbox, task, type Sandbox } from "../core/helpers/sandbox.ts";
@@ -300,6 +300,19 @@ describe("snapshot (H3)", () => {
       const error = await herdr().snapshot().catch((e: unknown) => e);
       expect(error, `${relation} on a split pane`).toBeInstanceOf(BackendError);
     }
+  });
+
+  // A duplicate entity must name its kind and identifier in English.
+  // In particular, tab and agent names must reach the shared message.
+  test.each([
+    ["duplicate-workspace", "duplicate workspace w1"],
+    ["duplicate-tab", "duplicate tab w1:t0"],
+    ["duplicate-pane", "duplicate pane w1:p0"],
+    ["duplicate-agent", "duplicate agent dz-0123456789abcdef"],
+  ] as const)("%s reports its entity in English", async (relation, detail) => {
+    await launch(herdr(), plan());
+    fake.script({ relation });
+    await expect(herdr().snapshot()).rejects.toMatchObject({ command: "herdr api snapshot", detail });
   });
 
   // Protects: S4 refuses broken pane relations or contradictory agent entries.
@@ -646,9 +659,15 @@ describe("send and close (H8, H9)", () => {
     fake.script({ prompt: "error-echo" });
     const request = "Demerzel: task TC-0099.1.\nRead the pointers below and carry out the task in the indicated role.";
     const error = await be.send("dz-0123456789abcdef", request).catch((e: unknown) => e);
-    expect(String((error as Error).message)).toContain("prompt_failed");
+    expect(String((error as Error).message)).toContain("prompt_failed: could not send: [request]");
     expect(String((error as Error).message)).not.toContain("Read the pointers");
     expect(String((error as Error).message)).not.toContain("Demerzel: task");
+  });
+
+  // A partial echo is redacted too, even when the full request is absent.
+  test("a single echoed line uses the English redaction placeholder", () => {
+    const request = "private request header\nprivate request details";
+    expect(redact("agent replied: private request details", request)).toBe("agent replied: [request]");
   });
 
   // Protects: H13 and Spec 6, a broken answer never copies the request into

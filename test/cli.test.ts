@@ -63,6 +63,7 @@ describe("demerzel entrypoint", () => {
   test.each([
     [["status", "--bogus"], "status", "unknown option for status: --bogus"],
     [["bogus"], "bogus", "unknown command: bogus"],
+    [["dispatch"], "dispatch", "dispatch takes exactly one unit ID"],
     [[], "", "no command"],
   ] as const)("AC1 English usage for %j in text and JSON", async (args, command, message) => {
     expect(await run([...args])).toEqual({
@@ -89,6 +90,14 @@ describe("demerzel entrypoint", () => {
     expect(Object.keys(envelope).sort()).toEqual(["ok", "command", "tasks", "refusal", ...extraKeys].sort());
     expect(Object.keys(envelope.refusal).sort()).toEqual(["code", "hold", "message", "next"]);
     expect(envelope.refusal.code).toBe("usage-invalid");
+  });
+});
+
+// A held doctor refusal uses the same formatting as any held refusal.
+test("doctor refusals preserve the shared hold marker and next step", () => {
+  const refusal = { code: "pin-mismatch", hold: true, message: "The pin differs.", next: "Check the project pin." };
+  expect(formatText({ ok: false, command: "doctor", refusal, checks: [], tasks: [] })).toEqual({
+    stdout: "", stderr: "Refusal pin-mismatch (hold): The pin differs.\nCheck the project pin.\n",
   });
 });
 

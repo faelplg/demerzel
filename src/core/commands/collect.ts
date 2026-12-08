@@ -24,7 +24,7 @@ export async function collect(id: string, ctx: Context): Promise<Outcome> {
     own = mine;
     const record = registry.read(id);
     if (record === null) return notFound(C, id);
-    if (record.lifecycle !== "launched" && record.lifecycle !== "collected") return wrongLifecycle(C, record, "launched ou collected");
+    if (record.lifecycle !== "launched" && record.lifecycle !== "collected") return wrongLifecycle(C, record, "launched or collected");
     const file = reportFile(record);
     if (file === null) return done(C, 1, [view(record, null)]);
     const path = reportPath(record);

@@ -12,7 +12,6 @@ export type RadiantConfigResult =
 
 const KNOWN = new Set(["root", "branch_prefix"]);
 
-// Keep existing config diagnostics together until the CLI translation.
 export function radiantConfigNext(code: "radiant-root-missing" | "config-invalid"): string {
   return code === "radiant-root-missing" ? "Set radiant.root to the machine's Radiant checkout in the Demerzel configuration." : "Fix the radiant block of the Demerzel configuration and run again.";
 }

@@ -77,7 +77,7 @@ export async function close(input: CloseInput, ctx: Context): Promise<Outcome> {
     const record = recovery.records.find((r) => r.id === input.id);
     if (record === undefined) return notFound(C, input.id);
     if (record.lifecycle !== "launched" && record.lifecycle !== "collected" && record.lifecycle !== "launch-failed") {
-      return wrongLifecycle(C, record, "launched, collected ou launch-failed");
+      return wrongLifecycle(C, record, "launched, collected or launch-failed");
     }
     // A live agent that is working is protected in every lifecycle, also
     // after a failed launch postcondition.

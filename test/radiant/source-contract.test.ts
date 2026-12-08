@@ -1,11 +1,13 @@
 import { beforeAll, expect, test } from "bun:test";
 import { join, relative, resolve } from "node:path";
 import { API } from "typescript/unstable/async";
-import type { Node, SourceFile } from "typescript/unstable/ast";
-import { isCallExpression, isIdentifier, isPropertyAssignment, isStringLiteral, isStringLiteralLikeNode, isTemplateLiteralLikeNode } from "typescript/unstable/ast/is";
+import { SyntaxKind, type Node, type SourceFile } from "typescript/unstable/ast";
+import { isBinaryExpression, isCallExpression, isIdentifier, isParenthesizedExpression, isPropertyAssignment, isStringLiteral, isStringLiteralLikeNode, isTemplateExpression } from "typescript/unstable/ast/is";
 
 const root = resolve(import.meta.dir, "../..");
 const sources: SourceFile[] = [];
+const fixturePath = "test/radiant/helpers/portuguese-source.fixture.ts";
+let fixture: SourceFile;
 
 beforeAll(async () => {
   // Use the existing TypeScript dev dependency to parse source, including
@@ -16,6 +18,9 @@ beforeAll(async () => {
     const snapshot = await api.updateSnapshot({ openProjects: [config] });
     const program = snapshot.getProject(config)?.program;
     if (program === undefined) throw new Error("TypeScript did not open the Demerzel project");
+    const parsedFixture = await program.getSourceFile(join(root, fixturePath));
+    if (parsedFixture === undefined) throw new Error(`TypeScript did not parse ${fixturePath}`);
+    fixture = parsedFixture;
     const files = new Bun.Glob("**/*.ts").scanSync({ cwd: join(root, "src") });
     for (const file of [...files].sort()) {
       const source = await program.getSourceFile(join(root, "src", file));
@@ -37,20 +42,94 @@ function visitSources(visit: (node: Node, source: SourceFile) => void): void {
   }
 }
 
-// Protects English output. Fails if a Portuguese string or template fragment
-// is added to src. Comments and regular expressions are outside this scan.
+const accented = /[áàâãéêíóôõúüç]/iu;
+const portuguese = [
+  // Usage and refusal labels, including an unaccented phrase split by +.
+  /\b(?:uso(?=:)|recusa|proximo\s+passo)\b/iu,
+  // Connectives and qualifiers from lifecycle and next-step messages.
+  /\b(?:ou|sem|nao|ja|ainda|porque|nenhum(?:a)?)\b/iu,
+  // Entity and artifact names used by snapshot, request and file messages.
+  /\b(?:aba|agente|pedido|pasta|arquivo|motivo|retorno|trabalho|descarte|tarefa)\b/iu,
+  // Fault and status vocabulary from validators, snapshots and Git checks.
+  /\b(?:repetid[oa]s?|parado|destacado|falha|falhou|erro|invalid[oa]s?|ausente|desconhecid[oa]s?)\b/iu,
+  // Verbs used in instructions or diagnostic summaries.
+  /\b(?:deve(?=\s)|precisa|saiu|confira|rode)\b/iu,
+];
+// Ambiguous tokens such as "e", "do" and "com" are too common in identifiers
+// and English prose to flag as standalone words.
+
+type AppendLiteral = (part: { text: string; node: Node } | null) => void;
+
+// Read adjacent literal text in source order. A dynamic operand or template
+// interpolation ends the current run. Its own literals are visited separately.
+function appendLiterals(node: Node, append: AppendLiteral, visit: (node: Node) => void): boolean {
+  if (isParenthesizedExpression(node)) return appendLiterals(node.expression, append, visit);
+  if (isStringLiteralLikeNode(node)) {
+    append({ text: node.text, node });
+  } else if (isTemplateExpression(node)) {
+    append({ text: node.head.text, node: node.head });
+    for (const span of node.templateSpans) {
+      append(null);
+      visit(span.expression);
+      append({ text: span.literal.text, node: span.literal });
+    }
+  } else if (isBinaryExpression(node) && node.operatorToken.kind === SyntaxKind.PlusToken) {
+    for (const operand of [node.left, node.right]) {
+      if (appendLiterals(operand, append, visit)) continue;
+      append(null);
+      visit(operand);
+    }
+  } else {
+    return false;
+  }
+  return true;
+}
+
+function portugueseLiterals(source: SourceFile): string[] {
+  const findings: string[] = [];
+  const visit = (node: Node): void => {
+    let text = "";
+    let start: Node | undefined;
+    const flush = () => {
+      const value = text.normalize("NFC");
+      if (start !== undefined && (accented.test(value) || portuguese.some((pattern) => pattern.test(value)))) {
+        const line = source.text.slice(0, start.getStart(source)).split("\n").length;
+        findings.push(`${relative(root, source.fileName)}:${line}: ${JSON.stringify(text)}`);
+      }
+      text = "";
+      start = undefined;
+    };
+    const append: AppendLiteral = (part) => {
+      if (part === null) {
+        flush();
+      } else if (part.text !== "") {
+        start ??= part.node;
+        text += part.text;
+      }
+    };
+    if (appendLiterals(node, append, visit)) flush();
+    else node.forEachChild(visit);
+  };
+  visit(source);
+  return findings;
+}
+
+// Protects English output. Fails on Portuguese in a literal or contiguous
+// literal run. Comments and regular expressions are outside this scan.
 test("AC4 source string and template literals contain no Portuguese message text", () => {
-  const accented = /[áàâãéêíóôõúüç]/iu;
-  const words = /\b(?:uso(?=:)|nenhum(?:a)?|erro|invalid[oa]s?|recusa|pr[oó]ximo passo|falhou|ausente|deve(?=\s)|porque|precisa|tarefa|desconhecid[oa]s?|saiu|confira|rode)\b/iu;
-  const findings = new Set<string>();
-  visitSources((node, source) => {
-    if (!isStringLiteralLikeNode(node) && !isTemplateLiteralLikeNode(node)) return;
-    const value = node.text.normalize("NFC");
-    if (!accented.test(value) && !words.test(value)) return;
-    const line = source.text.slice(0, node.getStart(source)).split("\n").length;
-    findings.add(`${relative(root, source.fileName)}:${line}: ${JSON.stringify(node.text)}`);
-  });
-  expect([...findings].join("\n")).toBe("");
+  expect(sources.flatMap(portugueseLiterals).join("\n")).toBe("");
+});
+
+// Protects whole-word, case-insensitive matching, concatenation and boundaries
+// at dynamic values. Fails if any of the five planted literals is missed.
+test("AC4 detects Portuguese helper arguments, redaction markers and split text", () => {
+  expect(portugueseLiterals(fixture)).toEqual([
+    `${fixturePath}:5: "launched ou collected"`,
+    `${fixturePath}:6: " repetido"`,
+    `${fixturePath}:7: "[PEDIDO]"`,
+    `${fixturePath}:8: "proximo passo"`,
+    `${fixturePath}:9: "ARQUIVO"`,
+  ]);
 });
 
 // Protects the refusal codes of origin/main at 3298791. Fails if a producer

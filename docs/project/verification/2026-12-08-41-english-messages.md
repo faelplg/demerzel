@@ -61,3 +61,69 @@ The Radiant checkout was clean at the same pin after verification.
 | `bun test` | 0 | 690 passed, 0 failed across 32 files. |
 | `bun run check` | 0 | Typecheck passed, 245 core tests passed without Python, and 445 herdr, CLI and Radiant tests passed. Zero failures. |
 | `git diff --check` | 0 | Passed. |
+
+## Independent critique round 1
+
+The source rescan found eight Portuguese literal sites. Three lifecycle
+messages used `ou`. Herdr snapshot validation used `repetido`, `aba` and
+`agente`. Both whole-request and per-line redaction used `[pedido]`.
+The stronger AC4 scan reported those eight sites before the fixes.
+A separate search of all `src/` for accented characters and broader
+Portuguese vocabulary found no additional user-visible strings.
+
+AC4 also checks whole, case-insensitive words from lifecycle, snapshot,
+request, artifact, failure and instruction messages. It folds adjacent
+string literals and static template text connected by `+` before checking
+for phrases and reporting the starting source line. A dynamic operand or
+interpolation ends a run, and literals inside interpolations are checked
+independently. Ambiguous standalone words such as `e`, `do` and `com` are
+outside the word list. The allowlist remains empty.
+
+The CLI tests now pin the complete missing-unit usage refusal and exercise a
+held doctor envelope through the shared formatter. Normal doctor argument
+refusals still exercise the executable. The core matrix and fake herdr tests
+verify the complete lifecycle diagnostics, duplicate entity kinds and
+redaction placeholders.
+
+### Mutation reruns
+
+All six original mutations in the earlier table ran again on the repaired
+source. Each exited 1 on the same assertion. The original AC4 interpolation
+plant moved to `src/cli/text.ts:40` after the redundant doctor branch was
+removed.
+
+The table below lists the 15 additional mutations. Every command passed
+before its mutation and failed with exit 1 on the named assertion while
+mutated. Each restoration matched the original file SHA-256, binary Git diff
+and porcelain Git status. All four AC4 source plants reported the affected
+path and line.
+
+| Deliberate regression | Command | Failing test |
+| --- | --- | --- |
+| Restore `ou` in the wait accepted-state text | `bun test test/core/matrix.test.ts -t 'resume, wait, collect refuse launch-failed'` | resume, wait, collect refuse launch-failed |
+| Restore `ou` in the collect accepted-state text | `bun test test/core/matrix.test.ts -t 'resume, wait, collect refuse launch-failed'` | resume, wait, collect refuse launch-failed |
+| Restore `ou` in the close fallback accepted-state text | `bun test test/core/matrix.test.ts -t 'close reports accepted lifecycle'` | close reports accepted lifecycle states in English |
+| Restore `repetido` in the duplicate diagnostic | `bun test test/herdr/backend.test.ts -t 'duplicate-workspace reports'` | duplicate-workspace reports its entity in English |
+| Restore `aba` as the duplicate tab kind | `bun test test/herdr/backend.test.ts -t 'duplicate-tab reports'` | duplicate-tab reports its entity in English |
+| Restore `agente` as the duplicate agent kind | `bun test test/herdr/backend.test.ts -t 'duplicate-agent reports'` | duplicate-agent reports its entity in English |
+| Restore `[pedido]` for a full request echo | `bun test test/herdr/backend.test.ts -t 'structured error that echoes'` | a structured error that echoes the request is redacted |
+| Restore `[pedido]` for a single-line request echo | `bun test test/herdr/backend.test.ts -t 'single echoed line'` | a single echoed line uses the English redaction placeholder |
+| Restore `launched ou collected` in the wait helper argument | `bun test test/radiant/source-contract.test.ts -t 'AC4 source string'` | AC4 source string and template literals contain no Portuguese message text |
+| Restore `repetido` in the herdr helper argument | `bun test test/radiant/source-contract.test.ts -t 'AC4 source string'` | AC4 source string and template literals contain no Portuguese message text |
+| Restore `[pedido]` in full-request redaction | `bun test test/radiant/source-contract.test.ts -t 'AC4 source string'` | AC4 source string and template literals contain no Portuguese message text |
+| Plant `"proximo " + "passo"` in the CLI formatter | `bun test test/radiant/source-contract.test.ts -t 'AC4 source string'` | AC4 source string and template literals contain no Portuguese message text |
+| Disable folding for `+` in AC4 | `bun test test/radiant/source-contract.test.ts -t 'AC4 detects Portuguese'` | AC4 detects Portuguese helper arguments, redaction markers and split text |
+| Restore the doctor-specific refusal branch | `bun test test/cli.test.ts -t 'shared hold marker'` | doctor refusals preserve the shared hold marker and next step |
+| Restore the Portuguese missing-unit dispatch message | `bun test test/cli.test.ts -t 'AC1 English usage.*dispatch'` | AC1 English usage for ["dispatch"] in text and JSON |
+
+### Test gates after critique
+
+Both test runs used the local Radiant checkout at
+`18e9b251e2d2816dc35bba8f317d90c26f2b413f`, which remained clean.
+
+| Command | Exit | Result |
+| --- | ---: | --- |
+| `bun run typecheck` | 0 | Passed. |
+| `bun test` | 0 | 699 passed, 0 failed across 32 files. |
+| `DEMERZEL_RADIANT_ROOT=/Users/fael/workspaces/github/faelplg/radiant bun run check` | 0 | Typecheck passed, 246 core tests passed without Python, and 453 herdr, CLI and Radiant tests passed. Zero failures. |
+| `git diff --check` | 0 | Passed. |

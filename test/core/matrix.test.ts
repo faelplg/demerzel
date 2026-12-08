@@ -214,8 +214,15 @@ describe("command matrix of Spec 4 (R14)", () => {
     const { ctx, t } = await launched(be);
     expect(t.lifecycle).toBe("launch-failed");
     expect((await resume(t.id, ctx)).envelope.refusal?.code).toBe("wrong-lifecycle");
-    expect((await wait({ ids: [t.id], timeoutMs: 10 }, ctx)).envelope.refusal?.code).toBe("wrong-lifecycle");
-    expect((await collect(t.id, ctx)).envelope.refusal?.code).toBe("wrong-lifecycle");
+    const waiting = await wait({ ids: [t.id], timeoutMs: 10 }, ctx);
+    const collecting = await collect(t.id, ctx);
+    for (const [command, result] of [["wait", waiting], ["collect", collecting]] as const) {
+      expect(result.code).toBe(2);
+      expect(result.envelope.refusal).toMatchObject({
+        code: "wrong-lifecycle",
+        message: `${command} does not accept task ${t.id} in launch-failed; accepts launched or collected`,
+      });
+    }
   });
 
   test("close accepts launch-failed and closes the workspace it created", async () => {
@@ -250,6 +257,20 @@ describe("command matrix of Spec 4 (R14)", () => {
     expect(c.code).toBe(0);
     expect(c.envelope.tasks[0]?.agent).toBeNull();
     expect(be.calls.length).toBe(callsBefore);
+  });
+
+  // An unrecognized lifecycle in a persisted task reaches close's fallback
+  // refusal. Its accepted-state list must use the same English conjunction.
+  test("close reports accepted lifecycle states in English", async () => {
+    const { ctx, t } = await launched(backend(sb));
+    const file = join(resolveProject(sb.repo, sb.env)?.dir ?? "", "tasks", `${t.id}.json`);
+    writeFileSync(file, JSON.stringify({ ...record(t.id), lifecycle: "unrecognized" }));
+    const result = await close({ id: t.id, discardWorktree: false }, ctx);
+    expect(result.code).toBe(2);
+    expect(result.envelope.refusal).toMatchObject({
+      code: "wrong-lifecycle",
+      message: `close does not accept task ${t.id} in unrecognized; accepts launched, collected or launch-failed`,
+    });
   });
 
   test("close twice: the second is wrong-lifecycle", async () => {
