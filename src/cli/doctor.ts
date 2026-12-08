@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, isAbsolute, join, relative } from "node:path";
 import type { Envelope } from "../core/index.ts";
 import { loadConfig } from "../core/config.ts";
 import type { Env } from "../core/env.ts";
@@ -7,6 +7,7 @@ import { resolveProject } from "../core/project.ts";
 import { HerdrBackend, versionAtLeast } from "../herdr/backend.ts";
 import { parseHerdrConfig } from "../herdr/config.ts";
 import { doctorPin } from "../radiant/doctor.ts";
+import { pythonVersion } from "../radiant/python.ts";
 import { loginStatus } from "./doctor-login.ts";
 
 export type DoctorCheck = { id: string; status: "ok" | "warn" | "fail" | "unknown"; message: string; fix: string | null };
@@ -60,6 +61,26 @@ function harnessChecks(env: Env, mainCheckout: string | undefined): DoctorCheck[
   });
 }
 
+function checkoutReference(checkout: string, home: string | undefined): string {
+  if (!home || !isAbsolute(home)) return basename(checkout);
+  const fromHome = relative(home, checkout);
+  if (fromHome === "") return "~";
+  if (fromHome === ".." || fromHome.startsWith("../") || isAbsolute(fromHome)) return basename(checkout);
+  return `~/${fromHome}`;
+}
+
+function checkPython(cwd: string, env: Env): DoctorCheck {
+  const version = pythonVersion(cwd, env);
+  const id = "python3";
+  const fix = "Install Python 3.9 or newer and add python3 to PATH.";
+  if (version.kind === "missing") return { id, status: "fail", message: "python3 is missing from PATH.", fix };
+  if (version.kind !== "version") return { id, status: "unknown", message: "Could not confirm the python3 version.", fix: null };
+  if (version.major < 3 || (version.major === 3 && version.minor < 9)) {
+    return { id, status: "fail", message: `${version.display} is below the required version.`, fix };
+  }
+  return { id, status: "ok", message: `${version.display} is on PATH.`, fix: null };
+}
+
 async function herdrChecks(block: Record<string, unknown> | null, env: Env, checkout: string | undefined): Promise<DoctorCheck[]> {
   const config = parseHerdrConfig(block);
   const fixConfig = "Fix the herdr block in Demerzel's config.json.";
@@ -86,9 +107,18 @@ async function herdrChecks(block: Record<string, unknown> | null, env: Env, chec
   }];
   try {
     const workspace = backend.resolveWorkspace(checkout, await backend.snapshot());
-    return [ready, workspace.ok
-      ? { id: "workspace", status: "ok", message: `Found one workspace labeled ${JSON.stringify(workspace.workspace.label)}.`, fix: null }
-      : { id: "workspace", status: "fail", message: workspace.message, fix: workspace.next }];
+    if (workspace.ok) return [ready, {
+      id: "workspace", status: "ok", message: `Found one workspace labeled ${JSON.stringify(workspace.workspace.label)}.`, fix: null,
+    }];
+    const shown = checkoutReference(checkout, env["HOME"]);
+    const fix = workspace.code === "project-workspace-ambiguous"
+      ? `Rename or close the extra workspaces, or map ${checkout} to a unique label in herdr.workspace_labels.`
+      : workspace.next;
+    return [ready, {
+      id: "workspace", status: "fail",
+      message: workspace.message.replaceAll(checkout, () => shown),
+      fix: fix.replaceAll(checkout, () => shown),
+    }];
   } catch {
     return [ready, {
       id: "workspace", status: "fail", message: "Could not read the herdr workspace snapshot.",
@@ -111,7 +141,7 @@ export async function doctor(cwd: string, inputEnv: Env): Promise<{ code: 0 | 1;
       ? { id: "bun", status: "ok", message: `Bun ${Bun.version} is running this command and bun is on PATH.`, fix: null }
       : { id: "bun", status: "fail", message: `Bun ${Bun.version} is below the required version.`, fix: bunFix },
     executable("git", "Install git and add it to PATH."),
-    executable("python3", "Install Python 3.9 or newer and add python3 to PATH."),
+    checkPython(cwd, env),
   ];
   let project: ReturnType<typeof resolveProject> = null;
   if (checks[1]?.status === "ok") {

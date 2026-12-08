@@ -1054,12 +1054,15 @@ A completed report has `ok: true` and no refusal. It exits 1 for any failed
 check and 0 otherwise. Invalid arguments use the `usage-invalid` refusal
 with exit 2 and an empty `checks` list.
 
-- Verify the running Bun version and look for Bun, Git, Python 3 and
-  Demerzel on PATH. An invalid user configuration fails the corresponding
-  diagnostic checks.
+- Verify the running Bun version and look for Bun, Git, python3 and
+  Demerzel on PATH. Python 3.9 or newer passes. An older version or
+  absent executable fails. An unconfirmed version reports unknown.
+  An invalid user configuration fails the corresponding diagnostic checks.
 - Use the configured herdr session and the existing probe and snapshot.
   Resolve the workspace label for the main checkout with the ordinary
   lookup. A missing workspace and an ambiguous label have separate fixes.
+  Doctor displays the checkout relative to HOME as `~` or `~/...`, or
+  uses the checkout directory name when it is outside HOME or HOME is unset.
 - Check Claude Code and Codex login and trust for the real main checkout,
   including when invoked from a linked worktree. Missing or unrecognized
   evidence warns. agy login and trust need human confirmation. The shim
@@ -1164,6 +1167,11 @@ Recusas que esta Spec acrescenta, todas sem efeito:
   locks and lazy fetch disabled, the existing Radiant pin gate, and herdr's
   existing `status --json` probe and `api snapshot` read. It takes no
   project lock and writes no file, registry entry or herdr state.
+- The existing Python process boundary in `src/radiant/python.ts` also
+  permits the fixed `python3 --version` query. It resolves python3 on the
+  caller's PATH and runs from `/` with no shell, a timeout, bounded output
+  and `PYTHONDONTWRITEBYTECODE=1`. Doctor returns only the parsed numeric
+  version or a check status.
 - The process boundary permits `src/cli/doctor-login.ts` to run only the
   fixed `claude auth status --json` and `codex login status` argv, with
   no shell, bounded output and a timeout. Both probes receive `HOME`,
@@ -1624,6 +1632,7 @@ waits for a human, as the Frame says.
 
 2026-12-08, [faelplg/demerzel#79](https://github.com/faelplg/demerzel/issues/79),
 UC-DMZ-07. Add `doctor` and document the executable symlink. Reuse the
-pin gate, herdr probe and workspace resolution. Permit the bounded status
-probes in section 6 as the sole new subprocess boundary. The existing
-dispatch gate still requires the exact pin.
+pin gate, herdr probe and workspace resolution. Display checkout references
+without absolute paths and verify Python 3.9 or newer. Section 6 permits
+the bounded login status probes and the fixed version query in the existing
+Python process boundary. The dispatch gate still requires the exact pin.

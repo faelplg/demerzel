@@ -162,21 +162,35 @@ ${body}
     });
   });
 
-  // Protects: the distinction between missing and ambiguous workspace labels.
-  // Fails if either case succeeds or loses the configured label and its fix.
-  test("AC3 missing and ambiguous workspace labels fail separately and name the configured label", () => {
+  // Protects: separate workspace failures with a private checkout reference in both formats.
+  // Fails if a failure loses its label or fix, or includes an absolute checkout path.
+  test("AC3 missing and ambiguous workspace labels report only a private checkout reference", () => {
+    const verify = (fixtureHome: string | undefined, shown: string, message: string, fix: string) => {
+      const env = { ...fake.env, HOME: fixtureHome };
+      const result = run([CLI, "doctor", "--json"], env, sb.repo);
+      expect(result.code).toBe(1);
+      const item = check(report(result), "workspace");
+      expect(item.status).toBe("fail");
+      expect(item.message).toContain(message);
+      expect(item.fix).toContain(fix);
+      expect(item.message).toContain(`for ${shown} `);
+      expect(item.fix).toContain(shown);
+      const text = run([CLI, "doctor"], env, sb.repo);
+      expect(text.code).toBe(1);
+      expect(text.stdout).toContain(item.message);
+      expect(text.stdout).toContain(item.fix!);
+      for (const output of [result.stdout, text.stdout]) {
+        expect(output).not.toContain(sb.repo);
+        if (fixtureHome) expect(output).not.toContain(fixtureHome);
+      }
+    };
     fake.script({ extraWorkspaces: [] });
-    const missing = cli("--json");
-    expect(missing.code).toBe(1);
-    expect(check(report(missing), "workspace")).toMatchObject({
-      status: "fail", message: expect.stringContaining(`No project workspace labeled "${LABEL}"`), fix: expect.stringContaining("Create"),
-    });
+    verify(sb.root, "~/project", `No project workspace labeled "${LABEL}"`, "Create");
+    verify(sb.repo, "~", `No project workspace labeled "${LABEL}"`, "Create");
     fake.script({ extraWorkspaces: [{ workspace_id: "w2", label: LABEL }, { workspace_id: "w3", label: LABEL }] });
-    const ambiguous = cli("--json");
-    expect(ambiguous.code).toBe(1);
-    expect(check(report(ambiguous), "workspace")).toMatchObject({
-      status: "fail", message: expect.stringContaining(`Project workspace label "${LABEL}"`), fix: expect.stringContaining("Rename"),
-    });
+    verify(sb.root, "~/project", `Project workspace label "${LABEL}"`, "Rename");
+    verify(sb.repo.slice(0, -1), "project", `Project workspace label "${LABEL}"`, "Rename");
+    verify(undefined, "project", `Project workspace label "${LABEL}"`, "Rename");
   });
 
   // Protects: positive and negative prerequisites and trust for the main checkout.
@@ -394,6 +408,34 @@ fi`,
     for (const missing of [undefined, ""]) {
       expect(check(probe(missing), "claude-login")).toMatchObject({ status: "warn", message: "Claude Code is signed out." });
     }
+  });
+
+  // Protects: a bounded Python probe classifies only a successful, parsed version.
+  // Fails if presence alone is accepted or version components are compared as text.
+  test.each([
+    ["Python 3.8.19", "stdout", 0, "fail"],
+    ["Python 3.9.0", "stdout", 0, "ok"],
+    ["Python 3.10.0", "stderr", 0, "ok"],
+    ["unrecognized version", "stdout", 0, "unknown"],
+    ["Python 3.10.0", "stdout", 1, "unknown"],
+  ] as const)("python3 version check handles %s on %s with exit %i", (output, stream, exit, expected) => {
+    const python = join(bin, "python3");
+    unlinkSync(python);
+    writeFileSync(python, `#!/bin/sh
+if [ "$*" = "--version" ]; then
+  [ "$PWD" = / ] && [ "$PYTHONDONTWRITEBYTECODE" = 1 ] || exit 64
+  printf '%s\\n' ${JSON.stringify(output)} ${stream === "stderr" ? ">&2" : ""}
+  exit ${exit}
+fi
+printf '%s\\n' 'PASS: Radiant ${pin}; fixture gate'
+`, { mode: 0o755 });
+    const result = cli("--json");
+    const item = check(report(result), "python3");
+    expect(item.status).toBe(expected);
+    expect(result.code).toBe(expected === "fail" ? 1 : 0);
+    if (expected === "fail") expect(item.fix).toContain("Install Python 3.9 or newer");
+    if (expected === "ok") expect(item.message).toContain(output);
+    if (expected === "unknown") expect(item.message).not.toContain(output);
   });
 });
 
