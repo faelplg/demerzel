@@ -24,15 +24,15 @@ export function loadConfig(env: Env): ConfigResult {
   try {
     data = JSON.parse(readFileSync(path, "utf8"));
   } catch {
-    return { ok: false, message: `${path} não é JSON válido` };
+    return { ok: false, message: `${path} is not valid JSON` };
   }
-  if (!isObject(data)) return { ok: false, message: `${path} precisa ser um objeto JSON` };
+  if (!isObject(data)) return { ok: false, message: `${path} must be a JSON object` };
   const unknown = Object.keys(data).filter((key) => !KNOWN.has(key));
-  if (unknown.length > 0) return { ok: false, message: `${path} tem chave desconhecida: ${unknown.join(", ")}` };
-  if (data["schema"] !== 1) return { ok: false, message: `${path} precisa de "schema": 1` };
+  if (unknown.length > 0) return { ok: false, message: `${path} has an unknown key: ${unknown.join(", ")}` };
+  if (data["schema"] !== 1) return { ok: false, message: `${path} requires "schema": 1` };
   const herdr = data["herdr"];
   const radiant = data["radiant"];
-  if (herdr !== undefined && !isObject(herdr)) return { ok: false, message: `${path}: "herdr" precisa ser um objeto` };
-  if (radiant !== undefined && !isObject(radiant)) return { ok: false, message: `${path}: "radiant" precisa ser um objeto` };
+  if (herdr !== undefined && !isObject(herdr)) return { ok: false, message: `${path}: "herdr" must be an object` };
+  if (radiant !== undefined && !isObject(radiant)) return { ok: false, message: `${path}: "radiant" must be an object` };
   return { ok: true, config: { schema: 1, herdr: herdr ?? null, radiant: radiant ?? null } };
 }

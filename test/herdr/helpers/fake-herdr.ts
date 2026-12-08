@@ -72,7 +72,7 @@ function sessionResult(w: Tab): Record<string, unknown> {
 
 if (group === "status") {
   if (s.statusAnswer === "garbage") {
-    process.stdout.write("isto não é JSON\n");
+    process.stdout.write("this is not JSON\n");
     process.exit(0);
   }
   process.stdout.write(`${JSON.stringify({ client: { version: "0.9.0" }, server: { running: s.running, compatible: s.running, version: s.running ? s.version : null, session: "fake" } })}\n`);
@@ -83,7 +83,7 @@ if (!s.running) fail("server_not_running", "server not running", `cli:${group}:$
 
 if (group === "api" && verb === "snapshot") {
   if (s.snapshot === "garbage") {
-    process.stdout.write("isto não é JSON\n");
+    process.stdout.write("this is not JSON\n");
     process.exit(0);
   }
   // The server drops on the first snapshot after a workspace exists, as in
@@ -180,7 +180,7 @@ function answerCreate(result: Record<string, unknown>, id: string): never {
     ok(result, id);
   }
   if (s.createAnswer === "garbage-after") {
-    process.stdout.write("isto não é JSON\n");
+    process.stdout.write("this is not JSON\n");
     process.exit(0);
   }
   ok(result, id);
@@ -255,13 +255,13 @@ if (group === "agent" && verb === "start") {
   // Controlled bad answers, with nothing started.
   if (outcome === "ok-empty") ok({}, "cli:agent:start");
   if (outcome === "garbage") {
-    process.stdout.write("isto não é JSON\n");
+    process.stdout.write("this is not JSON\n");
     process.exit(0);
   }
   state.agents.push({ name, kind, status: outcome === "not_ready" ? "blocked" : "idle", pane, workspace: w.workspace, tab: w.id, cwd, ...(hookCwd === undefined ? {} : { hookCwd }) });
   save();
   if (outcome === "started-garbage") {
-    process.stdout.write("isto não é JSON\n");
+    process.stdout.write("this is not JSON\n");
     process.exit(0);
   }
   if (outcome === "not_ready") fail("agent_not_ready", `agent ${name} is blocked during startup and is not ready for prompts`, "cli:agent:start");
@@ -269,7 +269,7 @@ if (group === "agent" && verb === "start") {
 }
 
 if (group === "agent" && verb === "get") {
-  if (s.agentGet === "error") fail("agent_not_found", "consulta do agente falhou", "cli:agent:get");
+  if (s.agentGet === "error") fail("agent_not_found", "agent query failed", "cli:agent:get");
   if (s.agentGet === "empty") ok({}, "cli:agent:get");
   const a = state.agents.find((x) => x.name === rest[0]);
   if (a === undefined) fail("agent_not_found", `agent target ${rest[0]} not found`, "cli:agent:get");

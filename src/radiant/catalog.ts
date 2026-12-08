@@ -26,7 +26,7 @@ function readJson(path: string): unknown {
 export function readCatalog(root: string, harnesses: readonly string[]): { ok: true; catalog: Catalog } | { ok: false; failure: Failure } {
   const broken = (path: string): { ok: false; failure: Failure } => ({
     ok: false,
-    failure: { code: "validator-failed", message: `arquivo do checkout Radiant fora do formato: ${path}`, next: "Confira o checkout Radiant em radiant.root, limpo e no pin do projeto." },
+    failure: { code: "validator-failed", message: `file in the Radiant checkout has an invalid format: ${path}`, next: "Check that the Radiant checkout at radiant.root is clean and at the project's pin." },
   });
   const agentsPath = join(root, "skills", "radiant-delegation", "agents.json");
   const agents = readJson(agentsPath);

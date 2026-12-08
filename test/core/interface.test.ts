@@ -42,7 +42,7 @@ describe("backend interface in both worktree modes (R11, R12)", () => {
   test("omitted effort is recorded", async () => {
     const be = backend(sb, { effortAccepted: false });
     await dispatch({ task: task({ effort: "xhigh" }), humanApproved: false }, context(sb, be));
-    expect(record().effort).toEqual({ requested: "xhigh", applied: null, omitted_reason: "o harness não aceita o esforço xhigh" });
+    expect(record().effort).toEqual({ requested: "xhigh", applied: null, omitted_reason: "the harness does not accept effort xhigh" });
   });
 
   // Protects: `created` lists exactly what exists after a failure at each
@@ -69,7 +69,7 @@ describe("backend interface in both worktree modes (R11, R12)", () => {
     const d = await dispatch({ task: task({ harness: "claude-code" }), humanApproved: false }, context(sb, be));
     expect(d.code).toBe(1);
     expect(record().lifecycle).toBe("launch-failed");
-    expect(record().history.at(-1)?.detail?.["reason"]).toContain("pós-condição");
+    expect(record().history.at(-1)?.detail?.["reason"]).toContain("launch postcondition");
     expect(record().created.map((c) => c.kind)).toEqual(["worktree", "tab", "pane", "agent"]);
   });
 

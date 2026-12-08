@@ -67,18 +67,18 @@ describe("the launch check at resume, Claude Code (P1, P3)", () => {
   // Each change happens after the launch was checked and before resume:
   // the worktree may move while the human frees the startup.
   const cases: Array<[string, (r: TaskRecord) => void, string[]]> = [
-    ["the agent's cwd outside the worktree", (r) => fake.setAgentCwd(r.agent_name, sb.repo), ["cwd do agente", "não é o worktree"]],
+    ["the agent's cwd outside the worktree", (r) => fake.setAgentCwd(r.agent_name, sb.repo), ["agent cwd", "is not the worktree"]],
     [
       "the branch missing",
       (r) => {
         inWorktree(r, "checkout", "-q", "--detach");
         git(sb.repo, ["branch", "-q", "-D", r.branch], sb.env);
       },
-      ["não existe"],
+      ["does not exist"],
     ],
-    ["the branch off the base commit", (r) => inWorktree(r, "commit", "-q", "--allow-empty", "-m", "fora da base"), ["não para o commit base"]],
-    ["the worktree HEAD on another branch, the branch intact", (r) => inWorktree(r, "switch", "-q", "-c", "outro"), ["HEAD do worktree", "refs/heads/outro"]],
-    ["the worktree HEAD detached, the branch intact", (r) => inWorktree(r, "checkout", "-q", "--detach"), ["HEAD do worktree", "destacado"]],
+    ["the branch off the base commit", (r) => inWorktree(r, "commit", "-q", "--allow-empty", "-m", "fora da base"), ["instead of base commit"]],
+    ["the worktree HEAD on another branch, the branch intact", (r) => inWorktree(r, "switch", "-q", "-c", "outro"), ["worktree HEAD is at refs/heads/outro"]],
+    ["the worktree HEAD detached, the branch intact", (r) => inWorktree(r, "checkout", "-q", "--detach"), ["worktree HEAD is detached instead of on branch"]],
   ];
   for (const [name, change, said] of cases) {
     // Protects: P1 and P3, resume refuses to send to a worktree that no

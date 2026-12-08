@@ -189,7 +189,7 @@ export class FakeBackend implements Backend {
       ? { applied: null, omittedReason: null }
       : script.effortAccepted
         ? { applied: plan.effort, omittedReason: null }
-        : { applied: null, omittedReason: `o harness não aceita o esforço ${plan.effort}` };
+        : { applied: null, omittedReason: `the harness does not accept effort ${plan.effort}` };
     const mode = script.modes[plan.harness] ?? "worktree-first";
     const data: Record<string, unknown> = mode === "worktree-on-start" ? { worktreeCreateHook: { path: plan.worktreePath } } : {};
     return { effort, data };
@@ -216,13 +216,13 @@ export class FakeBackend implements Backend {
 
     // The worktree already exists: "worktree" injects a failure before the
     // backend's first effect.
-    if (script.failAfter === "worktree") return failed("falha injetada depois do worktree");
+    if (script.failAfter === "worktree") return failed("injected failure after the worktree");
     if (!this.load().workspaces.some((w) => w.id === plan.projectWorkspace.id)) return failed("Recorded project workspace no longer exists");
     addTab();
     if (script.failAfter === "tab") return failed("Injected failure after tab creation");
     addAgent();
-    if (script.failAfter === "agent") return failed("falha injetada depois do agente");
-    if (script.modes[plan.harness] === "worktree-on-start" && script.postcondition === "fail") return failed("pós-condição do lançamento não confere: cwd do agente fora do worktree");
+    if (script.failAfter === "agent") return failed("injected failure after the agent");
+    if (script.modes[plan.harness] === "worktree-on-start" && script.postcondition === "fail") return failed("launch postcondition failed: agent cwd is outside the worktree");
     return { kind: script.startup === "blocked" ? "blocked" : "ready", ids };
   }
 
@@ -230,8 +230,8 @@ export class FakeBackend implements Backend {
     const { script } = this.load();
     this.log("verifyLaunch", false, { ...check });
     if (script.modes[check.harness] !== "worktree-on-start") return { ok: true };
-    if (script.verify === "error") throw new BackendError("fake verifyLaunch", "falha injetada na conferência");
-    if (script.verify === "fail") return { ok: false, reason: "pós-condição do lançamento não confere: cwd do agente fora do worktree" };
+    if (script.verify === "error") throw new BackendError("fake verifyLaunch", "injected verification failure");
+    if (script.verify === "fail") return { ok: false, reason: "launch postcondition failed: agent cwd is outside the worktree" };
     return { ok: true };
   }
 

@@ -1,7 +1,7 @@
 # Plan: Demerzel
 
-Plan revision: 0.18, 2026-12-08
-Spec: [revision 0.23](SPEC.md)
+Plan revision: 0.19, 2026-12-08
+Spec: [revision 0.24](SPEC.md)
 Referência Radiant: 18e9b251e2d2816dc35bba8f317d90c26f2b413f
 
 O comportamento está na Spec; este Plan só ordena os incrementos e diz que
@@ -41,6 +41,10 @@ Revision 0.17 accompanies Spec 0.22 and the Radiant pin 18e9b25 (`18e9b251e2d281
 
 Revision 0.18 records the setup diagnosis increment and its verification.
 
+Revision 0.19 accompanies Spec 0.24 and records local verification of the
+English CLI and core messages for
+[faelplg/demerzel#41](https://github.com/faelplg/demerzel/issues/41).
+
 ## Feito
 
 - Frame 0.3 ([faelplg/demerzel#1](https://github.com/faelplg/demerzel/pull/1))
@@ -75,6 +79,12 @@ Revision 0.18 records the setup diagnosis increment and its verification.
     ([faelplg/demerzel#79](https://github.com/faelplg/demerzel/issues/79),
     UC-DMZ-07). Verify AC1-AC9, the installed symlink, the process boundary
     and the architecture model. Record restored mutation runs before review.
+
+17. English CLI and core messages
+    ([faelplg/demerzel#41](https://github.com/faelplg/demerzel/issues/41),
+    UC-DMZ-01 through UC-DMZ-07). Verify AC1-AC6 and record the local suite
+    and restored acceptance mutations in the
+    [verification record](verification/2026-12-08-41-english-messages.md).
 
 Do incremento 4 em diante, cada um termina com `bun run check` passando e a
 evidência listada. "Contrato" marca incrementos com risco real, que precisam

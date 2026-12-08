@@ -74,10 +74,10 @@ export function hookSettings(plan: LaunchPlan): string {
 export function redact(message: string, request: string): string {
   // Short pieces are left alone: removing a one-letter request would
   // garble every word of the diagnosis.
-  let out = request.trim().length >= 8 ? message.split(request).join("[pedido]") : message;
+  let out = request.trim().length >= 8 ? message.split(request).join("[request]") : message;
   for (const line of request.split("\n")) {
     const piece = line.trim();
-    if (piece.length >= 8) out = out.split(piece).join("[pedido]");
+    if (piece.length >= 8) out = out.split(piece).join("[request]");
   }
   return out;
 }
@@ -110,26 +110,26 @@ export class HerdrBackend implements Backend {
     try {
       proc = this.herdr.exec(["status", "--json"]);
     } catch (error) {
-      return down(`herdr não encontrado no PATH: ${error instanceof Error ? error.message : String(error)}`);
+      return down(`herdr not found on PATH: ${error instanceof Error ? error.message : String(error)}`);
     }
     // A status run that fails is not a usable backend, whatever it printed.
     if (proc.exitCode !== 0) {
       const said = proc.stderr;
-      return down(`herdr status --json saiu com ${proc.exitCode ?? "?"}${said === "" ? "" : `: ${said.slice(0, 300)}`}`);
+      return down(`herdr status --json exited with ${proc.exitCode ?? "?"}${said === "" ? "" : `: ${said.slice(0, 300)}`}`);
     }
     let data: unknown;
     try {
       data = JSON.parse(proc.stdout);
     } catch {
       const said = proc.stderr || proc.stdout;
-      return down(`herdr status --json não devolveu JSON (saída ${proc.exitCode ?? "?"})${said === "" ? "" : `: ${said.slice(0, 300)}`}`);
+      return down(`herdr status --json did not return JSON (exit ${proc.exitCode ?? "?"})${said === "" ? "" : `: ${said.slice(0, 300)}`}`);
     }
     const running = field(data, "server", "running") === true;
     const compatible = field(data, "server", "compatible") === true;
     const version = text(data, "server", "version");
-    if (!running) return { ...down(`servidor do herdr parado${text(data, "server", "session") ? ` na sessão ${text(data, "server", "session")}` : ""}`), version };
+    if (!running) return { ...down(`herdr server is stopped${text(data, "server", "session") ? ` in session ${text(data, "server", "session")}` : ""}`), version };
     const malformed = version === null || parseVersion(version) === null;
-    const detail = !compatible ? "cliente e servidor do herdr incompatíveis" : malformed ? `versão do servidor do herdr malformada: ${JSON.stringify(version)}` : null;
+    const detail = !compatible ? "herdr client and server are incompatible" : malformed ? `malformed herdr server version: ${JSON.stringify(version)}` : null;
     return { running, compatible, versionOk: !malformed && versionAtLeast(version, MINIMUM), version, minimum: MINIMUM, detail };
   }
 
@@ -139,7 +139,7 @@ export class HerdrBackend implements Backend {
     const snap = field(reply.result, "snapshot");
     const list = (key: string): Record<string, unknown>[] => {
       const value = field(snap, key);
-      if (!Array.isArray(value)) throw new BackendError("herdr api snapshot", `snapshot sem a lista ${key}`);
+      if (!Array.isArray(value)) throw new BackendError("herdr api snapshot", `snapshot is missing list ${key}`);
       return value as Record<string, unknown>[];
     };
     const broken = (detail: string): never => {
@@ -148,7 +148,7 @@ export class HerdrBackend implements Backend {
     const unique = (kind: string, ids: string[]): void => {
       const seen = new Set<string>();
       for (const id of ids) {
-        if (seen.has(id)) broken(`${kind} ${id} repetido`);
+        if (seen.has(id)) broken(`duplicate ${kind} ${id}`);
         seen.add(id);
       }
     };
@@ -158,29 +158,29 @@ export class HerdrBackend implements Backend {
     // look absent, and close would end a working agent.
     // Workspace labels select the project; tab labels recover an unrecorded tab.
     const workspaceRows = list("workspaces").map((w) => {
-      const id = ident(w, "workspace_id") ?? broken("workspace sem workspace_id");
-      return { id, label: text(w, "label") ?? broken(`workspace ${id} sem label`) };
+      const id = ident(w, "workspace_id") ?? broken("workspace has no workspace_id");
+      return { id, label: text(w, "label") ?? broken(`workspace ${id} has no label`) };
     });
     unique("workspace", workspaceRows.map((w) => w.id));
     const workspaceIds = new Set(workspaceRows.map((w) => w.id));
     const tabRows = list("tabs").map((t) => {
-      const id = ident(t, "tab_id") ?? broken("aba sem tab_id");
-      const workspace = ident(t, "workspace_id") ?? broken(`aba ${id} sem workspace_id`);
-      if (!workspaceIds.has(workspace)) broken(`aba ${id} de um workspace ${workspace} fora do snapshot`);
+      const id = ident(t, "tab_id") ?? broken("tab has no tab_id");
+      const workspace = ident(t, "workspace_id") ?? broken(`tab ${id} has no workspace_id`);
+      if (!workspaceIds.has(workspace)) broken(`tab ${id} belongs to workspace ${workspace} outside the snapshot`);
       const number = field(t, "number");
-      if (typeof number !== "number" || !Number.isFinite(number)) broken(`aba ${id} sem number`);
+      if (typeof number !== "number" || !Number.isFinite(number)) broken(`tab ${id} has no number`);
       const label = text(t, "label") ?? broken(`Tab ${id} has no label`);
       return { id, workspace, label, number: number as number };
     });
-    unique("aba", tabRows.map((t) => t.id));
+    unique("tab", tabRows.map((t) => t.id));
     const taskLabels = tabRows.filter((t) => TASK_LABEL.test(t.label)).map((t) => JSON.stringify([t.workspace, t.label]));
     if (new Set(taskLabels).size !== taskLabels.length) broken("Duplicate task tab label in one workspace");
     const tabById = new Map(tabRows.map((t) => [t.id, t]));
     const paneRows = list("panes").map((p) => {
-      const id = ident(p, "pane_id") ?? broken("pane sem pane_id");
-      const tab = ident(p, "tab_id") ?? broken(`pane ${id} sem tab_id`);
-      const workspace = ident(p, "workspace_id") ?? broken(`pane ${id} sem workspace_id`);
-      if (tabById.get(tab)?.workspace !== workspace) broken(`pane ${id} fora da aba ${tab} do workspace ${workspace}`);
+      const id = ident(p, "pane_id") ?? broken("pane has no pane_id");
+      const tab = ident(p, "tab_id") ?? broken(`pane ${id} has no tab_id`);
+      const workspace = ident(p, "workspace_id") ?? broken(`pane ${id} has no workspace_id`);
+      if (tabById.get(tab)?.workspace !== workspace) broken(`pane ${id} is outside tab ${tab} in workspace ${workspace}`);
       return { id, tab, workspace };
     });
     unique("pane", paneRows.map((p) => p.id));
@@ -194,18 +194,18 @@ export class HerdrBackend implements Backend {
       const name = ident(a, "name");
       if (name === null) return [];
       const pane = ident(a, "pane_id");
-      if (pane === null) return broken(`agente ${name} sem pane_id`);
-      const raw = text(a, "agent_status") ?? broken(`agente ${name} sem agent_status`);
+      if (pane === null) return broken(`agent ${name} has no pane_id`);
+      const raw = text(a, "agent_status") ?? broken(`agent ${name} has no agent_status`);
       const status = AGENT_STATUS.has(raw as SnapshotAgentStatus) ? (raw as SnapshotAgentStatus) : "unknown";
       const listed = paneById.get(pane);
       if (listed !== undefined) {
         const tab = ident(a, "tab_id");
         const workspace = ident(a, "workspace_id");
-        if ((tab !== null && tab !== listed.tab) || (workspace !== null && workspace !== listed.workspace)) broken(`agente ${name} em aba ou workspace diferente do pane ${pane}`);
+        if ((tab !== null && tab !== listed.tab) || (workspace !== null && workspace !== listed.workspace)) broken(`agent ${name} is in a different tab or workspace than pane ${pane}`);
       }
       return [{ name, status, pane, tab: listed?.tab ?? ident(a, "tab_id") }];
     });
-    unique("agente", agents.map((a) => a.name));
+    unique("agent", agents.map((a) => a.name));
     const tabs = tabRows.map(({ id, workspace, label }) => {
       const ownPanes = paneRows.filter((p) => p.tab === id);
       const withAgent = ownPanes.filter((p) => agents.some((a) => a.pane === p.id));
@@ -229,7 +229,7 @@ export class HerdrBackend implements Backend {
         ? { applied: null, omittedReason: null }
         : allowed.includes(plan.effort)
           ? { applied: plan.effort, omittedReason: null }
-          : { applied: null, omittedReason: `nível ${plan.effort} não conferido para ${plan.harness}; conferidos: ${allowed.join(", ")}` };
+          : { applied: null, omittedReason: `effort level ${plan.effort} has not been verified for ${plan.harness}; verified: ${allowed.join(", ")}` };
     const data: Record<string, unknown> = plan.harness === "claude-code" ? { worktreeName: plan.agentName, settings: hookSettings(plan) } : {};
     return { effort, data };
   }
@@ -262,7 +262,7 @@ export class HerdrBackend implements Backend {
       if (reply.ok) {
         const confirmed = text(reply.result, "agent", "name");
         if (confirmed === name) return { kind: "ready" };
-        return { kind: "failed", reason: `herdr agent start: confirmação sem o agente ${name} (${confirmed ?? "nenhum nome"})` };
+        return { kind: "failed", reason: `herdr agent start: confirmation is missing agent ${name} (${confirmed ?? "no name"})` };
       }
       if (reply.code === "agent_not_ready") return { kind: "blocked" };
       if (reply.code !== "agent_pane_busy" || Date.now() >= deadline) return { kind: "failed", reason: `herdr agent start: ${reply.code}: ${reply.message}` };
@@ -285,7 +285,7 @@ export class HerdrBackend implements Backend {
   async launch(plan: LaunchPlan, preparation: Preparation, onCreated: (resource: Created) => void): Promise<LaunchOutcome> {
     const ids: BackendIds = { workspace: plan.projectWorkspace.id, tab: null, pane: null };
     const kind = Object.hasOwn(KIND, plan.harness) ? KIND[plan.harness] : undefined;
-    if (kind === undefined) return { kind: "failed", reason: `harness sem lançamento no backend herdr: ${plan.harness}`, ids };
+    if (kind === undefined) return { kind: "failed", reason: `the herdr backend cannot launch harness: ${plan.harness}`, ids };
 
     // A resource enters the registry once, and only when it is confirmed.
     const reported = new Set<string>();
@@ -346,8 +346,8 @@ export class HerdrBackend implements Backend {
     // its path.
     const settings = preparation.data["settings"];
     const worktreeName = preparation.data["worktreeName"];
-    if (typeof settings !== "string" || typeof worktreeName !== "string") return { kind: "failed", reason: "preparo do Claude Code sem settings ou nome de worktree", ids };
-    if (/[\n\r]/.test(plan.worktreePath) || /[\n\r]/.test(plan.mainCheckout)) return { kind: "failed", reason: "path com quebra de linha não cabe no protocolo do hook WorktreeCreate", ids };
+    if (typeof settings !== "string" || typeof worktreeName !== "string") return { kind: "failed", reason: "Claude Code preparation is missing settings or a worktree name", ids };
+    if (/[\n\r]/.test(plan.worktreePath) || /[\n\r]/.test(plan.mainCheckout)) return { kind: "failed", reason: "a path with a line break cannot be used in the WorktreeCreate hook protocol", ids };
     const created = this.create(["tab", "create", "--workspace", plan.projectWorkspace.id, "--cwd", plan.mainCheckout, "--label", plan.label, "--no-focus"]);
     if (!created.ok) return failed(created.reason);
     const session = reportSession(created.result);
@@ -363,7 +363,7 @@ export class HerdrBackend implements Backend {
     // a failed read of the agent is one more reason the launch failed.
     report({ kind: "agent", name: plan.agentName });
     const { problems } = await this.postcondition(plan);
-    if (problems.length > 0) return failed(`pós-condição do lançamento no Claude Code: ${problems.join("; ")}`);
+    if (problems.length > 0) return failed(`Claude Code launch postcondition: ${problems.join("; ")}`);
     return { kind: started.kind, ids };
   }
 
@@ -375,7 +375,7 @@ export class HerdrBackend implements Backend {
     if (check.harness !== "claude-code") return { ok: true };
     const { problems, error } = await this.postcondition(check);
     if (error !== null) throw error;
-    return problems.length === 0 ? { ok: true } : { ok: false, reason: `pós-condição do lançamento no Claude Code: ${problems.join("; ")}` };
+    return problems.length === 0 ? { ok: true } : { ok: false, reason: `Claude Code launch postcondition: ${problems.join("; ")}` };
   }
 
   // Spec 2.5, revision 0.12: the agent's own foreground cwd is the worktree,
@@ -385,19 +385,19 @@ export class HerdrBackend implements Backend {
   private async postcondition(check: LaunchCheck): Promise<{ problems: string[]; error: BackendError | null }> {
     const { cwd, error } = await this.agentCwd(check.agentName, check.worktreePath);
     const problems: string[] = [];
-    if (!sameDir(cwd, check.worktreePath)) problems.push(`cwd do agente ${cwd ?? "desconhecido"} não é o worktree ${check.worktreePath}${error === null ? "" : ` (${error.command}: ${error.detail})`}`);
+    if (!sameDir(cwd, check.worktreePath)) problems.push(`agent cwd ${cwd ?? "unknown"} is not the worktree ${check.worktreePath}${error === null ? "" : ` (${error.command}: ${error.detail})`}`);
     const branch = git(check.mainCheckout, ["rev-parse", "--verify", "--quiet", `refs/heads/${check.branch}`], this.env);
-    if (branch.code !== 0) problems.push(`branch ${check.branch} não existe`);
-    else if (branch.stdout !== check.baseCommit) problems.push(`branch ${check.branch} aponta para ${branch.stdout}, não para o commit base ${check.baseCommit}`);
+    if (branch.code !== 0) problems.push(`branch ${check.branch} does not exist`);
+    else if (branch.stdout !== check.baseCommit) problems.push(`branch ${check.branch} points to ${branch.stdout}, instead of base commit ${check.baseCommit}`);
     if (!existsSync(check.worktreePath)) {
-      problems.push(`worktree ${check.worktreePath} não existe`);
+      problems.push(`worktree ${check.worktreePath} does not exist`);
     } else {
       const head = git(check.mainCheckout, ["-C", check.worktreePath, "symbolic-ref", "--quiet", "HEAD"], this.env);
-      if (head.code !== 0) problems.push(`HEAD do worktree está destacado, não no branch ${check.branch}`);
-      else if (head.stdout !== `refs/heads/${check.branch}`) problems.push(`HEAD do worktree está em ${head.stdout}, não em refs/heads/${check.branch}`);
+      if (head.code !== 0) problems.push(`worktree HEAD is detached instead of on branch ${check.branch}`);
+      else if (head.stdout !== `refs/heads/${check.branch}`) problems.push(`worktree HEAD is at ${head.stdout} instead of refs/heads/${check.branch}`);
       const at = git(check.mainCheckout, ["-C", check.worktreePath, "rev-parse", "--verify", "--quiet", "HEAD"], this.env);
-      if (at.code !== 0) problems.push("HEAD do worktree sem commit");
-      else if (at.stdout !== check.baseCommit) problems.push(`HEAD do worktree aponta para ${at.stdout}, não para o commit base ${check.baseCommit}`);
+      if (at.code !== 0) problems.push("worktree HEAD has no commit");
+      else if (at.stdout !== check.baseCommit) problems.push(`worktree HEAD points to ${at.stdout}, instead of base commit ${check.baseCommit}`);
     }
     return { problems, error };
   }
@@ -415,10 +415,10 @@ export class HerdrBackend implements Backend {
         // Only an answer about this agent tells where it is: another
         // agent's cwd, or an empty one, never satisfies the postcondition.
         if (!got.ok) error = new BackendError("herdr agent get", `${got.code}: ${got.message}`);
-        else if (text(got.result, "agent", "name") !== name) error = new BackendError("herdr agent get", "resposta sem o nome deste agente");
+        else if (text(got.result, "agent", "name") !== name) error = new BackendError("herdr agent get", "response is missing this agent's name");
         else {
           cwd = ident(got.result, "agent", "foreground_cwd");
-          if (cwd === null) error = new BackendError("herdr agent get", "resposta sem agent.foreground_cwd");
+          if (cwd === null) error = new BackendError("herdr agent get", "response is missing agent.foreground_cwd");
         }
       } catch (e) {
         if (!(e instanceof BackendError)) throw e;
@@ -450,9 +450,9 @@ export class HerdrBackend implements Backend {
     if (reply.ok) {
       const state = text(reply.result, "agent", "agent_status");
       const name = text(reply.result, "agent", "name");
-      if (name !== agentName) return fail(`confirmação de outro agente (${name ?? "nenhum nome"})`);
+      if (name !== agentName) return fail(`confirmation is for another agent (${name ?? "no name"})`);
       if (state !== null && AGENT_STATUS.has(state as SnapshotAgentStatus) && state !== "unknown") return "sent";
-      return fail(`confirmação sem o estado do agente (${state ?? "ausente"})`);
+      return fail(`confirmation is missing agent state (${state ?? "absent"})`);
     }
     if (reply.code === "agent_not_ready" || reply.code === "agent_blocked") return "not-ready";
     return fail(`${reply.code}: ${reply.message}`);

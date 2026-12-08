@@ -91,7 +91,7 @@ for (const [origin, start] of Object.entries(origins)) {
       expect(after.created.map((c) => c.kind).sort()).toEqual(["agent", "pane", "tab", "worktree"]);
       const last = after.history.at(-1);
       expect(last?.event).toBe("launch-failed");
-      expect(String(last?.detail?.["reason"])).toContain("pós-condição do lançamento não confere");
+      expect(String(last?.detail?.["reason"])).toContain("launch postcondition failed");
       expect(r.envelope.tasks[0]?.lifecycle).toBe("launch-failed");
     });
 
@@ -105,7 +105,7 @@ for (const [origin, start] of Object.entries(origins)) {
       const r = await resume(ID, context(sb, be));
       expect(r.code).toBe(2);
       expect(r.envelope.refusal?.code).toBe("backend-unavailable");
-      expect(r.envelope.refusal?.message).toContain("fake verifyLaunch: falha injetada na conferência");
+      expect(r.envelope.refusal?.message).toContain("fake verifyLaunch: injected verification failure");
       expect(sb.tasksSnapshot()).toEqual(before);
       expect(be.calls.filter((c) => c.op === "send")).toEqual([]);
     });

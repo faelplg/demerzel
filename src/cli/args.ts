@@ -56,13 +56,13 @@ export function parse(argv: readonly string[]): ParseResult {
     const a = args[i] ?? "";
     if (a === "--timeout") {
       const value = args[i + 1];
-      if (value === undefined || !/^\d+$/.test(value)) return bad("--timeout precisa de um número de milissegundos");
+      if (value === undefined || !/^\d+$/.test(value)) return bad("--timeout requires a number of milliseconds");
       timeoutMs = Number(value);
       i++;
     } else if (a === "--rule" || a === "--base" || a === "--contract") {
       const value = args[i + 1];
-      if (value === undefined || value === "" || value.startsWith("--")) return bad(`${a} precisa de um valor`);
-      if (values.has(a)) return bad(`${a} aparece mais de uma vez`);
+      if (value === undefined || value === "" || value.startsWith("--")) return bad(`${a} requires a value`);
+      if (values.has(a)) return bad(`${a} appears more than once`);
       values.set(a, value);
       i++;
     } else if (!a.startsWith("--")) {
@@ -71,7 +71,7 @@ export function parse(argv: readonly string[]): ParseResult {
   }
   const allowed = (names: string[]) => {
     const extra = flags.filter((f) => !names.includes(f));
-    return extra.length === 0 ? null : bad(`opção desconhecida para ${command}: ${extra.join(", ")}`);
+    return extra.length === 0 ? null : bad(`unknown option for ${command}: ${extra.join(", ")}`);
   };
   switch (command) {
     case "units": {
@@ -84,7 +84,7 @@ export function parse(argv: readonly string[]): ParseResult {
     case "collect": {
       const extra = allowed([]);
       if (extra !== null) return extra;
-      if (positional.length !== 1) return bad(`${command} recebe exatamente um ID`);
+      if (positional.length !== 1) return bad(`${command} takes exactly one ID`);
       return { ok: true, parsed: { command, json, id: positional[0] ?? "" } };
     }
     case "status": {
@@ -95,22 +95,22 @@ export function parse(argv: readonly string[]): ParseResult {
     case "wait": {
       const extra = allowed(["--timeout"]);
       if (extra !== null) return extra;
-      if (positional.length === 0) return bad("wait recebe pelo menos um ID");
+      if (positional.length === 0) return bad("wait takes at least one ID");
       return { ok: true, parsed: { command, json, ids: positional, timeoutMs } };
     }
     case "close": {
       const extra = allowed(["--discard-worktree"]);
       if (extra !== null) return extra;
-      if (positional.length !== 1) return bad("close recebe exatamente um ID");
+      if (positional.length !== 1) return bad("close takes exactly one ID");
       return { ok: true, parsed: { command, json, id: positional[0] ?? "", discardWorktree: args.includes("--discard-worktree") } };
     }
     case "dispatch": {
       const extra = allowed(["--rule", "--base", "--human-approved"]);
       if (extra !== null) return extra;
-      if (positional.length !== 1) return bad("dispatch recebe exatamente um ID de unidade");
+      if (positional.length !== 1) return bad("dispatch takes exactly one unit ID");
       return { ok: true, parsed: { command, json, unitId: positional[0] ?? "", rule: values.get("--rule") ?? null, base: values.get("--base") ?? null, humanApproved: args.includes("--human-approved") } };
     }
     default:
-      return bad(command === undefined ? "nenhum comando" : `comando desconhecido: ${command}`);
+      return bad(command === undefined ? "no command" : `unknown command: ${command}`);
   }
 }

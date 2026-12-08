@@ -20,7 +20,7 @@ function discard(record: TaskRecord, registry: Registry, mainCheckout: string, c
   ctx.trace?.("wrote:worktree-discard-started");
   if (!existsSync(record.worktree)) {
     record.worktree_removed = true;
-    record.history.push(entry("worktree-discard", { removed: true, note: "o path já não existia" }));
+    record.history.push(entry("worktree-discard", { removed: true, note: "the path was already absent" }));
     registry.write(record);
     return { removed: true, reason: null };
   }
@@ -61,7 +61,7 @@ export async function close(input: CloseInput, ctx: Context): Promise<Outcome> {
       // also to finish a discard that started and never recorded its outcome.
       const unfinished = record.flags.discard_worktree && !record.worktree_removed;
       if (!input.discardWorktree || record.worktree_removed || (!existsSync(record.worktree) && !unfinished)) {
-        return wrongLifecycle(C, record, "launched, collected ou launch-failed; closed só para repetir ou terminar o descarte do worktree");
+        return wrongLifecycle(C, record, "launched, collected or launch-failed; closed only to retry or finish discarding the worktree");
       }
       const result = discard(record, registry, project.mainCheckout, ctx);
       const v = view(record, null);
@@ -77,12 +77,12 @@ export async function close(input: CloseInput, ctx: Context): Promise<Outcome> {
     const record = recovery.records.find((r) => r.id === input.id);
     if (record === undefined) return notFound(C, input.id);
     if (record.lifecycle !== "launched" && record.lifecycle !== "collected" && record.lifecycle !== "launch-failed") {
-      return wrongLifecycle(C, record, "launched, collected ou launch-failed");
+      return wrongLifecycle(C, record, "launched, collected or launch-failed");
     }
     // A live agent that is working is protected in every lifecycle, also
     // after a failed launch postcondition.
     if (agentState(record, snapshot) === "working") {
-      return refuse(C, "task-working", `o agente da tarefa ${input.id} está trabalhando, mesmo que o retorno já exista`, "Espere o agente parar; fechar mataria trabalho em curso.");
+      return refuse(C, "task-working", `the agent for task ${input.id} is working, even if the report already exists`, "Wait for the agent to stop; closing would kill work in progress.");
     }
     // Use the stored IDs for this lookup: a planned recovery must not hide
     // a label match that close needs to record as tab-found.

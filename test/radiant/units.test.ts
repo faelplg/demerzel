@@ -325,11 +325,11 @@ describe("read-only contract units (Spec 7.11)", () => {
   // Protects: the shared map reader retains every pre-refactor dispatch
   // diagnostic and next step. Fails if distinct reasons are collapsed.
   test.each([
-    [null, "não existe"],
-    ["[]", "não é um objeto JSON"],
-    ["invalid JSON", "não é um objeto JSON"],
-    ["{}", "não tem radiant_revision"],
-    [JSON.stringify(map({ radiant_revision: "1".repeat(40) })), `tem outro radiant_revision (${"1".repeat(40)}), não o pin ${PIN} validado`],
+    [null, "does not exist"],
+    ["[]", "is not a JSON object"],
+    ["invalid JSON", "is not a JSON object"],
+    ["{}", "has no radiant_revision"],
+    [JSON.stringify(map({ radiant_revision: "1".repeat(40) })), `has a different radiant_revision (${"1".repeat(40)}), expected the validated pin ${PIN}`],
   ])("retains the committed-map refusal for %s", async (content, reason) => {
     setup();
     if (content === null) rmSync(join(sb.repo, ".radiant.json"));
@@ -338,14 +338,14 @@ describe("read-only contract units (Spec 7.11)", () => {
     writeFileSync(join(sb.repo, ".radiant.json"), JSON.stringify(map({ active_contract: ACTIVE })));
     const result = await refused("pin-mismatch");
     expect(result.refusal).toEqual({ code: "pin-mismatch", hold: false,
-      message: `o .radiant.json do commit base ${commit} ${reason}`, next: "Despache de uma base que já tem o pin validado." });
+      message: `.radiant.json at base commit ${commit} ${reason}`, next: "Dispatch from a base that already has the validated pin." });
   });
 
-  // Protects: shared Radiant config refusals retain dispatch's Portuguese
-  // message and next step. Fails if units mixes languages or changes advice.
+  // Protects: units and dispatch share English Radiant config messages.
+  // Fails if units changes the message or next step.
   test.each([
-    [{}, "radiant-root-missing", "a configuração não tem radiant.root, o checkout Radiant da máquina", "Ponha radiant.root, o checkout Radiant da máquina, na configuração do Demerzel."],
-    [{ root: "relative" }, "config-invalid", "radiant.root precisa ser um path absoluto", "Corrija o bloco radiant da configuração do Demerzel e rode de novo."],
+    [{}, "radiant-root-missing", "the configuration is missing radiant.root, the machine's Radiant checkout", "Set radiant.root to the machine's Radiant checkout in the Demerzel configuration."],
+    [{ root: "relative" }, "config-invalid", "radiant.root must be an absolute path", "Fix the radiant block of the Demerzel configuration and run again."],
   ] as const)("retains configuration refusal and advice for %j", async (radiant, code, message, next) => {
     setup();
     writeConfig(sb, { schema: 1, radiant });

@@ -24,7 +24,7 @@ export function route(input: RouteInput): Route {
   // The floor is resolved before any candidate is looked at.
   const floor = input.unit.capability ?? input.roleDefault;
   if (floor === null || !input.order.includes(floor)) {
-    return { ok: false, hold: false, reasons: [`a unidade não tem capacidade nem padrão de papel conhecido (${floor ?? "nenhum"})`] };
+    return { ok: false, hold: false, reasons: [`the unit has no known capability or role default (${floor ?? "none"})`] };
   }
   const rank = (capability: string): number => input.order.indexOf(capability);
   const reasons: string[] = [];
@@ -32,30 +32,30 @@ export function route(input: RouteInput): Route {
   for (const candidate of input.candidates) {
     const name = candidate.harness;
     if (!input.supports(name)) {
-      reasons.push(`${name}: sem suporte no backend`);
+      reasons.push(`${name}: not supported by the backend`);
       continue;
     }
     const adapter = input.adapters.get(name);
     if (adapter === undefined) {
-      reasons.push(`${name}: sem adapter Radiant`);
+      reasons.push(`${name}: no Radiant adapter`);
       continue;
     }
     const missing = input.unit.requires.filter((term) => !adapter.provides.includes(term));
     if (missing.length > 0) {
-      reasons.push(`${name}: provides.json não cobre ${missing.join(", ")}`);
+      reasons.push(`${name}: provides.json does not cover ${missing.join(", ")}`);
       continue;
     }
     const capability = candidate.capability ?? floor;
     // A candidate below the floor, in agents.json order, is never viable:
     // no downgrade (Spec 3, item 6).
     if (rank(capability) === -1 || rank(capability) > rank(floor)) {
-      reasons.push(`${name}: capacidade ${capability} abaixo do piso ${floor}`);
+      reasons.push(`${name}: capability ${capability} is below the floor ${floor}`);
       onlyCapability = true;
       continue;
     }
     const model = adapter.models[capability];
     if (model === undefined) {
-      reasons.push(`${name}: capabilities.json sem modelo para ${capability}`);
+      reasons.push(`${name}: capabilities.json has no model for ${capability}`);
       continue;
     }
     return { ok: true, harness: name, model, effort: candidate.effort, capability, floor };

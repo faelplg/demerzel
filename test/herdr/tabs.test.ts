@@ -293,7 +293,7 @@ test("observation, resume and close never resolve renamed or ambiguous workspace
 });
 
 // Protects: E1 gives the new duplicate-task-tab failure an English diagnosis.
-// Fails if the new path reuses the historical Portuguese uniqueness message.
+// Fails if it reports a duplicate entity ID instead of a duplicate task label.
 test("duplicate task tabs have an English diagnosis", async () => {
   await dispatch({ task: task(), humanApproved: false }, ctx());
   edit((s) => s.tabs.push({ ...s.tabs[1]!, id: "duplicate", tab: "duplicate", pane: "duplicate-pane" }));

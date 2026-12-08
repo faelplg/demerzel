@@ -16,15 +16,15 @@ export function projectPath(value: unknown): string | null {
 export function readBaseMap(project: string, commit: string, pin: string, env: Env): { ok: true; map: Record<string, unknown> } | { ok: false; failure: Failure } {
   const shown = git(project, ["show", `${commit}:.radiant.json`], env);
   const invalid = (why: string): { ok: false; failure: Failure } => ({ ok: false, failure: {
-    code: "pin-mismatch", message: `o .radiant.json do commit base ${commit} ${why}`,
-    next: "Despache de uma base que já tem o pin validado.",
+    code: "pin-mismatch", message: `.radiant.json at base commit ${commit} ${why}`,
+    next: "Dispatch from a base that already has the validated pin.",
   } });
-  if (shown.code !== 0) return invalid("não existe");
+  if (shown.code !== 0) return invalid("does not exist");
   let value: unknown;
-  try { value = JSON.parse(shown.stdout); } catch { return invalid("não é um objeto JSON"); }
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return invalid("não é um objeto JSON");
+  try { value = JSON.parse(shown.stdout); } catch { return invalid("is not a JSON object"); }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return invalid("is not a JSON object");
   const map = value as Record<string, unknown>;
-  if (!("radiant_revision" in map)) return invalid("não tem radiant_revision");
-  if (map["radiant_revision"] !== pin) return invalid(`tem outro radiant_revision (${String(map["radiant_revision"])}), não o pin ${pin} validado`);
+  if (!("radiant_revision" in map)) return invalid("has no radiant_revision");
+  if (map["radiant_revision"] !== pin) return invalid(`has a different radiant_revision (${String(map["radiant_revision"])}), expected the validated pin ${pin}`);
   return { ok: true, map };
 }

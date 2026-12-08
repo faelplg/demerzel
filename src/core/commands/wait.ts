@@ -20,7 +20,7 @@ export async function wait(input: WaitInput, ctx: Context): Promise<Outcome> {
   for (const id of new Set(input.ids)) {
     const record = registry.read(id);
     if (record === null) return notFound(C, id);
-    if (record.lifecycle !== "launched" && record.lifecycle !== "collected") return wrongLifecycle(C, record, "launched ou collected");
+    if (record.lifecycle !== "launched" && record.lifecycle !== "collected") return wrongLifecycle(C, record, "launched or collected");
     records.push(record);
   }
 

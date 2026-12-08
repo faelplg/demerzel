@@ -39,20 +39,99 @@ describe("demerzel entrypoint", () => {
       const r = await run(args);
       expect(r.code).toBe(2);
       expect(r.stdout).toBe("");
-      expect(r.stderr).toContain("recusa usage-invalid");
+      expect(r.stderr).toContain("Refusal usage-invalid");
       expect(r.stderr).toContain("demerzel status");
       expect(r.stderr).toContain("demerzel dispatch <unit-id>");
     },
   );
 
-  test("usage refusal in --json", async () => {
-    const r = await run(["dispatch", "--json"]);
-    expect(r.code).toBe(2);
-    const envelope = JSON.parse(r.stdout);
-    expect(envelope.ok).toBe(false);
-    expect(envelope.refusal.code).toBe("usage-invalid");
-    expect(envelope.refusal.message).toContain("dispatch recebe exatamente um ID de unidade");
+  const usage = [
+    "Usage:",
+    "demerzel --version",
+    "demerzel doctor [--json]",
+    "demerzel dispatch <unit-id> [--rule <id>] [--base <ref>] [--human-approved] [--json]",
+    "demerzel resume <id> [--json]",
+    "demerzel status [<id>...] [--all] [--json]",
+    "demerzel units [--contract <path>] [--json]",
+    "demerzel wait <id>... [--timeout <ms>] [--json]",
+    "demerzel collect <id> [--json]",
+    "demerzel close <id> [--discard-worktree] [--json]",
+  ].join("\n");
+
+  // Protects the executable's refusal and next step in both output modes.
+  // Fails if the argument message, Refusal label or Usage header reverts.
+  test.each([
+    [["status", "--bogus"], "status", "unknown option for status: --bogus"],
+    [["bogus"], "bogus", "unknown command: bogus"],
+    [["dispatch"], "dispatch", "dispatch takes exactly one unit ID"],
+    [[], "", "no command"],
+  ] as const)("AC1 English usage for %j in text and JSON", async (args, command, message) => {
+    expect(await run([...args])).toEqual({
+      code: 2, stdout: "", stderr: `Refusal usage-invalid: ${message}\n${usage}\n`,
+    });
+    const result = await run([...args, "--json"]);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toBe("");
+    expect(JSON.parse(result.stdout)).toEqual({
+      ok: false, command, tasks: [],
+      refusal: { code: "usage-invalid", message, next: usage, hold: false },
+    });
   });
+
+  // Protects every command's refusal envelope at the executable boundary.
+  // Fails if serialization adds or drops a key or changes the refusal code.
+  test.each([
+    ["dispatch", []], ["resume", []], ["status", []], ["units", ["base", "contract", "units"]],
+    ["wait", []], ["collect", []], ["close", []], ["doctor", ["checks"]],
+  ] as const)("AC6 %s keeps its main JSON refusal envelope", async (command, extraKeys) => {
+    const result = await run([command, "--bogus", "--json"]);
+    expect(result.code).toBe(2);
+    const envelope = JSON.parse(result.stdout);
+    expect(Object.keys(envelope).sort()).toEqual(["ok", "command", "tasks", "refusal", ...extraKeys].sort());
+    expect(Object.keys(envelope.refusal).sort()).toEqual(["code", "hold", "message", "next"]);
+    expect(envelope.refusal.code).toBe("usage-invalid");
+  });
+});
+
+// A held doctor refusal uses the same formatting as any held refusal.
+test("doctor refusals preserve the shared hold marker and next step", () => {
+  const refusal = { code: "pin-mismatch", hold: true, message: "The pin differs.", next: "Check the project pin." };
+  expect(formatText({ ok: false, command: "doctor", refusal, checks: [], tasks: [] })).toEqual({
+    stdout: "", stderr: "Refusal pin-mismatch (hold): The pin differs.\nCheck the project pin.\n",
+  });
+});
+
+// Protects config diagnostics in text and JSON. A missing file takes the
+// existing defaults, so dispatch reports the missing Radiant root.
+test("AC2 missing, malformed and unknown-key config diagnostics are English", async () => {
+  const sb = sandbox();
+  try {
+    const path = join(sb.configHome, "demerzel", "config.json");
+    mkdirSync(join(sb.configHome, "demerzel"), { recursive: true });
+    const fixConfig = "Fix the Demerzel configuration and run again.";
+    const cases = [
+      [null, "radiant-root-missing", "the configuration is missing radiant.root, the machine's Radiant checkout", "Set radiant.root to the machine's Radiant checkout in the Demerzel configuration."],
+      ["{", "config-invalid", `${path} is not valid JSON`, fixConfig],
+      ['{"schema":1,"extra":true}', "config-invalid", `${path} has an unknown key: extra`, fixConfig],
+      ["[]", "config-invalid", `${path} must be a JSON object`, fixConfig],
+      ['{"schema":2}', "config-invalid", `${path} requires "schema": 1`, fixConfig],
+      ['{"schema":1,"herdr":[]}', "config-invalid", `${path}: "herdr" must be an object`, fixConfig],
+      ['{"schema":1,"radiant":[]}', "config-invalid", `${path}: "radiant" must be an object`, fixConfig],
+    ] as const;
+    for (const [content, code, message, next] of cases) {
+      if (content !== null) writeFileSync(path, content);
+      const args = ["dispatch", "TC-0099.1"];
+      expect(await run(args, sb.env, sb.repo)).toEqual({
+        code: 2, stdout: "", stderr: `Refusal ${code}: ${message}\n${next}\n`,
+      });
+      const result = await run([...args, "--json"], sb.env, sb.repo);
+      expect(result.code).toBe(2);
+      expect(result.stderr).toBe("");
+      expect(JSON.parse(result.stdout).refusal).toEqual({ code, message, next, hold: false });
+    }
+  } finally {
+    sb.cleanup();
+  }
 });
 
 describe("the five commands over the herdr backend (H11, H12)", () => {
@@ -99,14 +178,14 @@ describe("the five commands over the herdr backend (H11, H12)", () => {
 
     const working = await cli(["close", "TC-0099.1"]);
     expect(working.code).toBe(2);
-    expect(working.stderr).toContain("recusa task-working");
+    expect(working.stderr).toContain("Refusal task-working: the agent for task TC-0099.1 is working, even if the report already exists");
 
     fake.setAgentStatus(d.envelope.tasks[0]?.agent_name ?? "", "idle");
     writeFileSync(join(worktree, "solto.txt"), "x\n");
     const x = await cli(["close", "TC-0099.1", "--discard-worktree"]);
     expect(x.code).toBe(1);
     expect(x.stdout).toContain("lifecycle=closed");
-    expect(x.stdout).toContain("descarte recusado pelo Git");
+    expect(x.stdout).toContain("discard refused by Git");
     expect(fake.state().tabs.map((t) => t.id)).toEqual(["w1:t0"]);
   });
 
@@ -129,13 +208,15 @@ describe("the five commands over the herdr backend (H11, H12)", () => {
     fake.setAgentStatus(d.envelope.tasks[0]?.agent_name ?? "", "idle");
     const sent = await cli(["resume", "TC-0099.1", "--json"]);
     expect(sent.code).toBe(0);
-    expect(JSON.parse(sent.stdout).tasks[0].request_sent).toBe(true);
+    const resumed = JSON.parse(sent.stdout);
+    expect(Object.keys(resumed).sort()).toEqual(["command", "ok", "refusal", "tasks"]);
+    expect(resumed.tasks[0].request_sent).toBe(true);
     expect(prompts()).toHaveLength(1);
     expect(prompts()[0]?.[5]).toBe(record().request_text);
 
     const again = await cli(["resume", "TC-0099.1"]);
     expect(again.code).toBe(2);
-    expect(again.stderr).toContain("recusa request-already-sent");
+    expect(again.stderr).toContain("Refusal request-already-sent: the request for task TC-0099.1 has already been sent or may have been sent");
     expect(prompts()).toHaveLength(1);
   });
 
@@ -160,7 +241,7 @@ describe("the five commands over the herdr backend (H11, H12)", () => {
     const x = await cli(["close", "TC-0099.1"]);
     expect(x.code).toBe(1);
     expect(x.stdout).toContain("agent=unknown");
-    expect(x.stdout).toContain("erro do backend: herdr tab close: close_failed");
+    expect(x.stdout).toContain("backend error: herdr tab close: close_failed");
     expect(record().lifecycle).toBe("launched");
   });
 
@@ -180,14 +261,14 @@ describe("the five commands over the herdr backend (H11, H12)", () => {
     const text = formatText(d.envelope).stdout;
     expect(text).toContain("lifecycle=launch-failed");
     expect(text).toContain("launch failed: preparation command 1 (bun) exited with 4; log: ");
-    expect(text).not.toContain("erro do backend");
+    expect(text).not.toContain("backend error:");
     expect(text).not.toContain("LOG-CONTENT-7f3a");
 
     const holder = ProjectLock.tryAcquire(join(resolveProject(sb.repo, sb.env)?.dir ?? "", "locks", "TC-0099.1.lock"));
     try {
       const busy = await cli(["close", "TC-0099.1"]);
       expect(busy.code).toBe(2);
-      expect(busy.stderr).toContain("recusa task-busy: task TC-0099.1 is busy");
+      expect(busy.stderr).toContain("Refusal task-busy: task TC-0099.1 is busy");
       const json = JSON.parse((await cli(["collect", "TC-0099.1", "--json"])).stdout);
       expect(json.refusal.code).toBe("task-busy");
     } finally {
@@ -209,8 +290,8 @@ describe("the five commands over the herdr backend (H11, H12)", () => {
     fake.script({ running: false });
     const down = await cli(["close", "TC-0099.1"]);
     expect(down.code).toBe(2);
-    expect(down.stderr).toContain("recusa backend-unavailable");
-    expect(down.stderr).toContain("parado");
+    expect(down.stderr).toContain("Refusal backend-unavailable: the backend is not running or is incompatible");
+    expect(down.stderr).toContain("herdr server is stopped");
     expect(sb.tasksSnapshot()).toEqual(before);
   });
 });
