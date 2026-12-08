@@ -15,7 +15,7 @@ export function writeAgySettings(input: { file: string; worktree: string; home: 
       agentMode: policy.agentMode,
       allowNonWorkspaceAccess: policy.allowNonWorkspaceAccess,
       trustedWorkspaces: trusted,
-      permissions: { ...policy.permissions, deny: policy.permissions.deny.map((entry) => entry.replace("<HOME>", input.home)) },
+      permissions: { ...policy.permissions, deny: policy.permissions.deny.map((entry) => entry.replace("<HOME>", () => input.home)) },
     };
     // Check the policy as well as the emitted object, so a future policy key cannot slip through.
     if ([...Object.keys(policy), ...Object.keys(settings)].some(isTecbotKey)) throw new Error("settings cannot contain a tecbot-prefixed key");

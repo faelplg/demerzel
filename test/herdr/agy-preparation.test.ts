@@ -72,6 +72,11 @@ describe("agy settings and captured parity (K1, K2, F1, F2)", () => {
     expect(writeAgySettings({ ...f.settings, worktree: alias, trustedWorkspaces: [f.home, f.worktree] }).ok).toBe(true);
     expect(JSON.parse(readFileSync(f.file, "utf8")).trustedWorkspaces).toEqual([f.home, f.worktree]);
   });
+  test("substitutes home literally even with replacement metacharacters; catches a malformed ssh deny path", () => {
+    const f = setup(), home = join(f.root, "$&-home");
+    expect(writeAgySettings({ ...f.settings, home }).ok).toBe(true);
+    expect(JSON.parse(readFileSync(f.file, "utf8")).permissions.deny.at(-1)).toBe(`write_file(${home}/.ssh)`);
+  });
   for (const home of ["", "relative"]) test(`refuses home ${JSON.stringify(home)} before writes; catches unsafe ssh deny substitution`, () => {
     const f = setup(); writeFileSync(join(f.root, "existing"), "unchanged");
     const before = snapshot(f.root);
