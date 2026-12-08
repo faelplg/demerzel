@@ -1,8 +1,8 @@
 # Plan: Demerzel
 
-Plan revision: 0.16, 2026-12-08
-Spec: [revision 0.21](SPEC.md)
-Referência Radiant: ba7011b4f75f0bb7a9bdcc122ec5b8168402960d
+Plan revision: 0.17, 2026-12-08
+Spec: [revision 0.22](SPEC.md)
+Referência Radiant: 18e9b251e2d2816dc35bba8f317d90c26f2b413f
 
 O comportamento está na Spec; este Plan só ordena os incrementos e diz que
 evidência fecha cada um. Ele olha para frente: um incremento terminado vira
@@ -37,6 +37,7 @@ Revision 0.14 closes increment 9.
 Revision 0.15 accompanies Spec 0.20 and the Radiant v1.0.0 pin of [faelplg/demerzel#52](https://github.com/faelplg/demerzel/issues/52).
 
 Revision 0.16 gives increment 15 its Spec change and its Task Contract.
+Revision 0.17 accompanies Spec 0.22 and the Radiant pin 18e9b25 (`18e9b251e2d2816dc35bba8f317d90c26f2b413f`), by Rafael's explicit decision on 2026-12-08, together with AIKM and quota-pill after [faelplg/radiant#99](https://github.com/faelplg/radiant/pull/99); no runtime change for Demerzel.
 
 ## Feito
 

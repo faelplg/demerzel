@@ -1,8 +1,8 @@
 # Spec: Demerzel
 
-Spec revision: 0.21, 2026-12-08
+Spec revision: 0.22, 2026-12-08
 Frame: [revisão 0.4](FRAME.md)
-Referência Radiant: ba7011b4f75f0bb7a9bdcc122ec5b8168402960d
+Referência Radiant: 18e9b251e2d2816dc35bba8f317d90c26f2b413f
 
 Esta Spec define o comportamento observável do primeiro incremento: o núcleo
 de despacho, a integração Radiant e os comandos `dispatch`, `resume`,
@@ -1557,3 +1557,13 @@ waits for a human, as the Frame says.
 | Architecture | Unit 1 skip trailer; discard modelling an uncalled module |
 | Persistence | Synchronous onPreparation before tab; discard patch returned after effects |
 | Guard env | Pin auto-approve and blank overrides, with G4 fallback/limits; discard inheritance-only documentation or reading Demerzel's own env as hook env |
+
+### Revision 0.22
+
+2026-12-08, by Rafael's explicit decision at 14:40 BRT:
+
+| Question | Decision |
+| --- | --- |
+| Current Radiant reference | Move from `ba7011b4f75f0bb7a9bdcc122ec5b8168402960d` to `18e9b251e2d2816dc35bba8f317d90c26f2b413f`, together with AIKM and quota-pill. Rafael approved the coordinated move after [faelplg/radiant#99](https://github.com/faelplg/radiant/pull/99) moved Radiant main and `demerzel units` refused with `pin-mismatch` because the machine's Radiant checkout is at `18e9b251e2d2816dc35bba8f317d90c26f2b413f` |
+| Revision comparison | Only `.github/tests/release-deployment.test.sh` and `.github/workflows/release-deployment.yml` changed, recording published releases as production deployments. No Constitution, capability, adapter, validator or routing changes; no runtime change for Demerzel |
+| Execution history | The active TC-0006 contract retains `ba7011b4f75f0bb7a9bdcc122ec5b8168402960d`, the reference it started with. Historical contracts, verification reports and earlier revision entries retain their applied commits |
