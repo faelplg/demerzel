@@ -1,4 +1,4 @@
-import { constants, accessSync, appendFileSync, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { constants, accessSync, appendFileSync, copyFileSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import type { Env } from "../../core/env.ts";
@@ -57,7 +57,7 @@ export function installGuard(input: { worktree: string; guardDir: string; autoAp
     if (common.code !== 0 || !common.stdout) throw new Error(`git common directory failed: ${common.stderr}`);
     const exclude = join(common.stdout, "info", "exclude"); file = exclude;
     mkdirSync(dirname(exclude), { recursive: true });
-    const text = existsSync(exclude) ? readFileSync(exclude, "utf8") : "";
+    const text = destination(exclude) ? readFileSync(exclude, "utf8") : "";
     const entry = `${guardFiles.directory}/`;
     if (!text.split("\n").includes(entry)) appendFileSync(exclude, `${text && !text.endsWith("\n") ? "\n" : ""}${entry}\n`);
     step = "guard-state"; file = join(directory, guardFiles.state);

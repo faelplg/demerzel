@@ -131,6 +131,31 @@ describe("guard installation and captured parity (K3, K5, F3)", () => {
     expect(installGuard({ worktree: linked, guardDir: f.guardDir, autoApprove: false, env: f.env }).ok).toBe(true);
     expect(readFileSync(join(f.worktree, ".git/info/exclude"), "utf8")).toBe("prior\n.agents/\n");
   });
+  for (const kind of ["symlink", "dangling", "directory"]) test(`refuses unsafe exclude ${kind}; catches writes through a linked or nonregular git exclude`, () => {
+    const f = setup(), exclude = join(f.worktree, ".git/info/exclude"), target = join(f.root, "outside-exclude");
+    rmSync(exclude);
+    if (kind === "directory") mkdirSync(exclude);
+    else {
+      if (kind === "symlink") writeFileSync(target, "outside target must stay unchanged\n");
+      symlinkSync(target, exclude);
+    }
+    const result = f.install();
+    if (kind === "symlink") expect(readFileSync(target, "utf8")).toBe("outside target must stay unchanged\n");
+    if (kind === "dangling") expect(existsSync(target)).toBe(false);
+    expect(result).toEqual({ ok: false, step: "exclude", message: `${exclude}: expected a regular file, not a symlink` });
+    expect(existsSync(join(f.worktree, ".agents/tecbot-guard.json"))).toBe(false);
+  });
+  for (const kind of ["regular", "missing"]) test(`installs with ${kind} exclude idempotently; catches lost creation or newline preservation`, () => {
+    const f = setup(), exclude = join(f.worktree, ".git/info/exclude");
+    if (kind === "regular") writeFileSync(exclude, "prior");
+    else rmSync(dirname(exclude), { recursive: true });
+    expect(f.install().ok).toBe(true);
+    const first = readFileSync(exclude, "utf8");
+    expect(first).toBe(kind === "regular" ? "prior\n.agents/\n" : ".agents/\n");
+    expect(f.install().ok).toBe(true);
+    expect(readFileSync(exclude, "utf8")).toBe(first);
+    expect(first.split("\n").filter((line) => line === ".agents/")).toHaveLength(1);
+  });
   for (const kind of ["tracked", "differing"] as const) test(`refuses captured ${kind} agents without writes; catches removed collision refusal`, () => {
     const f = setup(); mkdirSync(join(f.worktree, ".agents"));
     writeFileSync(join(f.worktree, ".agents/hooks.json"), "different\n");
