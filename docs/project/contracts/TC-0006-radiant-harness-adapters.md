@@ -2,7 +2,7 @@
 
 **Contract ID:** `TC-0006`\
 **Template version:** `0.4`\
-**Contract revision:** 4, 2026-12-07. Revision 1 received the cross-vendor
+**Contract revision:** 5, 2026-12-07. Revision 1 received the cross-vendor
 critique of `agy` in `gemini-4-neon-high`, role `radiant-grill`: verdict
 PASS-WITH-CHANGES, with one blocker, two majors, two minors and one nit,
 all applied in revision 2 before any Build. Revision 2 also applied Tecbot
@@ -14,14 +14,24 @@ three minors; the six that still apply are applied in revision 4, and the
 rest fell away with the TypeScript guard (section 18, "Critique of
 revision 3"). Revision 4 applies the owner's choice of 2026-12-07, 23:12:
 TypeScript for everything except the guard, which stays the owner's Python
-hook, in two PRs (section 18, decision 9)\
+hook, in two PRs (section 18, decision 9). The revision 4 delta received
+a third critique by the same reviewer (`agy`, `gemini-4-neon-high`,
+`radiant-grill`): verdict PASS-WITH-CHANGES, with two blockers, two majors
+and four minors, all applied in revision 5 before any Build: the
+`onPreparation` callback that persists `hooksSha256` before the tab
+(output 4, G2, P1), probe Q3a with a positive control and three outcomes,
+`source.json` without the capture date (F1), the settings writer creating
+its directory (K2), `realpath` normalization of temporary paths (F1),
+probe Q4 hardened, the guard's environment variables pinned in the tab
+(G4, K1, C1), `#77` for the unit 1 issue, and the Spec 2.1 harness comment
+(output 1) (section 18, "Critique of revision 4")\
 **Project:** `demerzel`\
 **Iteration:** Plan 0.16, increment 15 (written by output 1)\
 **Status:** `READY`\
 **Lifecycle:** proposed; the owner decisions of section 18 are recorded and
-the critiques of revisions 1 and 3 are applied; the orchestrator activates
-unit 1 in `ACTIVE.md` after the owner approves revision 4 and Tecbot
-replaces `#<new>` with the number of the unit 1 issue, and activates unit 2
+the critiques of revisions 1, 3 and 4 are applied; the orchestrator
+activates unit 1 in `ACTIVE.md` after the owner approves revision 5, and
+activates unit 2
 after unit 1 is merged and the probes of section 11 pass, as for TC-0003
 and TC-0005\
 **Owner:** Fael (human); contract authored by an agent (`claude-code`,
@@ -73,7 +83,7 @@ the issue
   launch agy-routed units through the herdr backend. It blocks
   [faelplg/demerzel#61](https://github.com/faelplg/demerzel/issues/61),
   which makes Demerzel the dispatch path.
-- `#<new>`, opened by Tecbot for unit 1 (Feature, milestone demerzel v1.0,
+- [faelplg/demerzel#77](https://github.com/faelplg/demerzel/issues/77), opened by Tecbot for unit 1 (Feature, milestone demerzel v1.0,
   P1, target 2026-12-09, blocks #60): port the agy session preparation to
   TypeScript with parity tests.
 - Owner decisions of 2026-12-07, 22:40, 22:44 and 23:12 (section 18).
@@ -356,7 +366,7 @@ No `radiant-units` block: the units are dispatched by hand until #61.
   The module is complete and tested but not yet called by `launch`, so the
   unit has no architectural runtime change, and one of its commits carries
   `Architecture-Drift: skip - agy prep module not yet called by the launch; model updated in TC-0006.2`.
-  PR body: `Fixes #<new>`, `Refs #60`, `Refs #76`, and no closing phrase
+  PR body: `Fixes #77`, `Refs #60`, `Refs #76`, and no closing phrase
   for #60 or #76.
 - **Unit TC-0006.2, PR 2: harness facts from the adapters, agy dispatch and
   `--mode plan`.** Built on the merged unit 1, after probes Q3 and Q4
@@ -369,13 +379,22 @@ section 3:
 
 | PR | Source | Tests | Fixtures | Docs | Total | Under ~2,000? |
 | --- | --- | --- | --- | --- | --- | --- |
-| PR 1 (TC-0006.1) | ~300 | ~700, with the ~150-line capture script | ~120 | ~400 (Spec 0.21 for the whole contract, Plan 0.16, verification) | ~1,520 | yes |
-| PR 2 (TC-0006.2) | ~550 | ~950 | 0 | ~400 (README, architecture with its regenerated text, verification) | ~1,900 | yes, narrowly |
-| Total | ~850 | ~1,650 | ~120 | ~800 | ~3,420 | |
+| PR 1 (TC-0006.1) | ~310 | ~720, with the ~150-line capture script | ~120 | ~400 (Spec 0.21 for the whole contract, Plan 0.16, verification) | ~1,550 | yes |
+| PR 2 (TC-0006.2) | ~580 | ~1,000 | 0 | ~400 (README, architecture with ~60 regenerated lines, verification) | ~1,980 | at the limit |
+| Total | ~890 | ~1,720 | ~120 | ~800 | ~3,530 | |
 
-Without docs, PR 1 is about 1,120 lines and the total about 2,620, inside
-the critic's 2,400 to 2,800 estimate for this option. If PR 2 passes 2,000
-lines during its Build, the Build reports it; the scope does not move.
+Without docs, PR 1 is about 1,150 lines and the total about 2,730, inside
+the critic's 2,400 to 2,800 estimate for this option. Revision 5 adds
+about 80 lines to PR 2 (the `onPreparation` callback and the pinned guard
+variables, with their tests), so PR 2 sits at the 2,000-line line, about
+50 of it being port call sites. If it passes about 2,000, this moves out of
+the count first, without a third PR and without moving scope: the
+regenerated `generated/text-alternatives.md` (~60 lines) is generated
+output, reviewed by its `--check` and not line by line; then the unit 2
+verification report keeps its evidence by reference (each command, exit
+code and quoted failing line, never pasted logs), about 120 lines instead
+of 200. If PR 2 is still over, the Build reports the count and the owner
+reviews it as one PR.
 
 Schedule: unit 1 Build on 2026-12-08, its critique, CI and merge by its
 issue's target, 2026-12-09; probes Q3 and Q4 on 2026-12-09; unit 2 Build
@@ -390,6 +409,9 @@ Any probe that fails stops unit 2 (section 13).
      launch facts come from the pinned Radiant adapters and agy-routed units
      launch with Demerzel's agy-only settings and the user's guard hook, for
      faelplg/demerzel#60 and #76.
+   - Spec 2.1: the `harness` comment of the `Task` type, today
+     `// chave do backend: "claude-code" | "codex"`, becomes
+     `// a Radiant adapter name; its cli and efforts come from the adapter facts`.
    - Spec 2.4: the `herdr.launch` block in the example and its rules
      (requirements C1 to C4).
    - Spec 2.5: the launch table becomes per `cli` (claude, codex, agy), with
@@ -399,7 +421,8 @@ Any probe that fails stops unit 2 (section 13).
      bullet states the agy launch order (G0 to G9); the postcondition
      bullets state the per-`cli` rule of P1 to P3; the sentence "O backend
      nunca passa flags de permissão ou de bypass" gains the agy exception of
-     decision O2, worded as S2.
+     decision O2, worded as S2; the `Backend` contract gains the optional
+     `onPreparation` callback of output 4 and when the core persists it.
    - Spec 2.5, a new subsection "agy session preparation": the settings of
      K1 and K2, the install of K3, the checks of K4 and the source rule of
      K5.
@@ -422,8 +445,8 @@ Any probe that fails stops unit 2 (section 13).
      user's hook and to the human.
    - Plan 0.16: header line, "Revision 0.16 gives increment 15 its Spec
      change and its Task Contract", increment 15 at the top of "Próximos"
-     in its two units, linking this contract, #60, #76 and `#<new>` (with
-     the number Tecbot opened), and three prerequisite rows: owner, before
+     in its two units, linking this contract, #60, #76 and #77, and three
+     prerequisite rows: owner, before
      unit 2, "the Demerzel `config.json` with `herdr.launch.agy` (C3),
      through the dotfiles"; owner, before unit 2,
      "`/tmp/tecbot-agy/shim/zsh -> /bin/zsh`, recreated after every reboot
@@ -447,7 +470,21 @@ Any probe that fails stops unit 2 (section 13).
    (`logs/<id>/`, where `prepare.log` already lives), and `role: string`,
    set to `task.request.role` in `src/core/commands/dispatch.ts`;
    `LaunchCheck` gains `preparation`, the backend data recorded in
-   `recorded`.
+   `recorded`. `Backend.launch` gains a fourth, optional parameter,
+   `onPreparation?: (patch: Record<string, unknown>) => void`, for launch
+   data the backend learns only during the launch, such as `hooksSha256`
+   (G2). In `src/core/commands/dispatch.ts`, while the task is `launching`,
+   the core's callback adds the patch's keys to `record.preparation`,
+   refuses a key that is already there (a launch error, `source: "core"`),
+   writes the record, and traces `wrote:preparation`, before it returns, so
+   the data is on disk before the backend's next step, as `onCreated`
+   already does for resources. No history event is added. The fake backend
+   and the other callers may ignore it, and `5318475` ignores a fourth
+   argument, so the red proofs are unaffected. Discarded: a preparation
+   patch returned on `LaunchOutcome`, which reaches the core only after
+   `tab create` and `agent start`, so a crash or a failed outcome in
+   between would leave an agy task without `hooksSha256` and `resume`
+   without a guard to check.
 5. The configuration block `herdr.launch.agy` in `src/herdr/config.ts`
    (C1 to C4).
 6. Tests for every requirement of section 7, in `bun run check`, with the
@@ -521,8 +558,8 @@ This task **must not**:
   own tests in `~/.local/share/tecbot-agy/tests`;
 - name any owner path in `src/` or the fixtures; the only Tecbot names
   `src/` may hold are the guard's file interface (`tecbot-guard.json`,
-  `autoApproveAllowlist`) and the `tecbot` key prefix, all in the policy
-  module of K1;
+  `autoApproveAllowlist`), its five `TECBOT_AGY_` environment variables
+  and the `tecbot` key prefix, all in the policy module of K1;
 - turn the owner's scripts into wrappers over Demerzel (follow-up, section
   16);
 - pass any agy mode other than `plan`, or a mode for `claude` or `codex`;
@@ -558,20 +595,30 @@ preparation"), decisions O1 and 9:
   file interface of the owner's guard: the `.agents` directory, the
   `hooks.json` and `tecbot-guard.json` names and the
   `{"autoApproveAllowlist": <boolean>}` content with indent 2 and a final
-  newline. The settings writer and the installer import it; no other file
-  of `src/` holds one of these literals. A test scans the string and regex
+  newline; and the environment variables through which the guard takes
+  overrides from its process environment: `TECBOT_AGY_AUTO_APPROVE`, read
+  before that file (`agy-guard.py:148-154`), and `TECBOT_AGY_SETTINGS`,
+  `TECBOT_AGY_ALLOWLIST`, `TECBOT_AGY_INBOX` and `TECBOT_AGY_GUARD_LOG`,
+  each of which the guard ignores when empty, with the tab values of G4.
+  The settings writer,
+  the installer and the herdr configuration import it; no other file of
+  `src/` holds one of these literals. A test scans the string and regex
   literals of `src/` (not comments) for `command(`, `write_file(`,
-  `tecbot-guard.json` and `autoApproveAllowlist` and fails on any hit
-  outside the module.
+  `tecbot-guard.json`, `autoApproveAllowlist` and `TECBOT_AGY_` and fails
+  on any hit outside the module.
 - [ ] K2. `writeAgySettings({ file, worktree, home, trustedWorkspaces })`
   writes the agy-only settings: the K1 data, with `trustedWorkspaces` equal
   to `trustedWorkspaces` in order, then the worktree's real path when
   absent. It refuses, before writing, a `home` that is empty or not
   absolute, so `write_file(/.ssh)` is never written, and any key that
-  starts with `tecbot`. It writes JSON with indent 2 and a final newline,
-  through a temporary file in the same directory and a rename, and leaves
-  an existing file untouched on any failure. It returns
-  `{ ok: true } | { ok: false; message }`.
+  starts with `tecbot`. It creates the file's parent directory with its
+  missing ancestors first, since `Registry.ensure()` never creates
+  `logs/<id>/` (`src/core/registry.ts:24-28`) and only a configured project
+  preparation does today. It writes JSON with indent 2 and a final
+  newline, through a temporary file in that directory and a rename, and
+  leaves an existing file untouched on any failure. It returns
+  `{ ok: true } | { ok: false; message }`. A test writes into a
+  `logs/<id>/` that does not exist yet.
 - [ ] K3. `installGuard({ worktree, guardDir, autoApprove, env })` does, in
   this order, what `install-guard-hook.sh` does, and stops at the first
   failure with `{ ok: false; step; message }` and no later write:
@@ -619,11 +666,18 @@ Parity with the owner's scripts (unit 1, output 13), exactly this scope:
   installed `hooks.json` is byte-equal to the source, and the lines of
   `info/exclude` after each install. It lists every file under
   `<TECBOT_AGY_DIR>` with size and modification time before and after,
-  and exits `1` when anything changed. It replaces the home directory, the
-  scratch paths and the template's other trusted entries with `<HOME>`,
-  `<WORKTREE>` and `<TRUSTED_n>`, and writes `expected.json` and
-  `source.json` (the SHA-256 of each script and of the template, and the
-  capture date). The output is committed as is; rerunning it on unchanged
+  and exits `1` when anything changed. It resolves its temporary folder
+  with `realpathSync` first, and replaces both spellings of every scratch
+  path (the real one, such as `/private/var/...` on macOS, which the
+  scripts' `pwd -P` prints, and the one `mkdtemp` returned, such as
+  `/var/...`), longest first, in every recorded value, refusal messages
+  included; then the home directory and the template's other trusted
+  entries. The placeholders are `<WORKTREE>`, `<REPO>`, `<HOME>` and
+  `<TRUSTED_n>`, and the script exits `1` when any output still holds the
+  temporary folder's name or `/private/`. It writes `expected.json` and
+  `source.json` (the SHA-256 of each script and of the template, and no
+  date or other value that changes between runs; the capture date goes
+  only in the unit 1 report). The output is committed as is; rerunning it on unchanged
   scripts gives no diff.
 - [ ] F2. Settings parity, in `bun run check`: with `trustedWorkspaces` set
   to the `<TRUSTED_n>` list and the placeholders substituted,
@@ -741,7 +795,8 @@ Configuration (unit 2, output 5; Spec 2.4):
   - `path_prepend`, optional: an array of absolute directory paths without
     `:` or control characters;
   - `env`, optional: an object from names matching `^[A-Z_][A-Z0-9_]*$`,
-    other than `PATH`, to strings without control characters.
+    other than `PATH` and other than the guard variables of K1, which G4
+    sets, to strings without control characters.
   Unknown keys refuse. Validation reads no path on disk.
 - [ ] C2. Every violation is `config-invalid`, exit `2`, for every command,
   before any effect, with an English message naming `herdr.launch`, the
@@ -778,17 +833,27 @@ agy launch (unit 2, output 3; Spec 2.5), for any harness whose `cli` is
   pairs of G4. They are never re-read from the configuration for that
   task. The settings path is per task, so two agy units never share it.
 - [ ] G2. `launch`, before any herdr call, runs `writeAgySettings` with the
-  recorded values, then `installGuard`, and records the returned
-  `hooksSha256` in `recorded`.
+  recorded values, then `installGuard`, then calls
+  `onPreparation({ hooksSha256 })` (output 4), so the core has written
+  `record.preparation.hooksSha256` to disk before any later step. A
+  `launch` called without the callback refuses an agy launch with no herdr
+  call, since its guard could not be checked at `resume`.
 - [ ] G3. Then `launch` runs `checkGuard`. This is what "guard installed"
   means to Demerzel.
 - [ ] G4. Only then `herdr tab create --workspace <recorded> --cwd <worktree> --label <label> --no-focus`
-  runs, with one `--env NAME=VALUE` per configured `env` pair, in name
-  order (`LC_ALL=C` in the owner's setup), and, when `path_prepend` is set,
+  runs, with one `--env NAME=VALUE` per pair, in name order: the
+  configured `env` pairs (`LC_ALL=C` in the owner's setup); the guard
+  variables of K1, `TECBOT_AGY_AUTO_APPROVE=1` or `=0` from the recorded
+  `autoApprove`, and the other four empty, so a value inherited from the
+  herdr server's environment can never turn auto-approve on, swap the
+  allowlist, or move the inbox or log the guard uses; and, when
+  `path_prepend` is set,
   `--env PATH=<path_prepend joined by ":">:<the backend environment PATH>`;
   when `PATH` is unset or empty, only the prepend, with no trailing `:`
   (an empty entry would mean the current directory). The tab's cwd is the
-  worktree.
+  worktree. If scenario Z2 shows herdr refusing an empty `--env` value,
+  the Build drops the four empty pairs, keeps the auto-approve pair, and
+  records the rest as a known limit; it does not stop.
 - [ ] G5. The `tab create` answer follows the all-or-nothing confirmation of
   Spec 2.5 unchanged; `created` lists `tab`, `pane`, then `agent`.
 - [ ] G6. `herdr agent start <name> --kind agy --pane <pane> --timeout <ms> -- --settings <settingsFile> [--mode plan] --model <model id>`,
@@ -800,7 +865,8 @@ agy launch (unit 2, output 3; Spec 2.5), for any harness whose `cli` is
   in the fake herdr log.
 - [ ] G8. The order is proven: at `tab create`, the observation log of
   output 6 shows `.agents/hooks.json`, `.agents/tecbot-guard.json` and the
-  settings file present as regular files, and `FAKE_HERDR_LOG` has
+  settings file present as regular files, the trace of the core shows
+  `wrote:preparation` before `wrote:created:tab`, and `FAKE_HERDR_LOG` has
   `tab create` before `agent start`.
 - [ ] G9. `send`, the snapshot, observation, recovery and `close` treat an
   agy unit like any other; `close --discard-worktree` removes a worktree
@@ -814,9 +880,11 @@ Postcondition and resume (unit 2, outputs 3 and 4; Spec 2.5):
 - [ ] P1. `verifyLaunch` decides from `check.preparation`, never from the
   harness name or the facts, using the `cli` that G0 records for every new
   task: `cli: "claude"` runs the Claude Code postcondition; `cli: "agy"`
-  runs `checkGuard` with the recorded values, read only, so a request sent
-  later by `resume` still meets the guard; any other `cli` passes with no
-  call.
+  runs `checkGuard` with the recorded values, `hooksSha256` included, read
+  only, so a request sent later by `resume` still meets the guard; an agy
+  preparation without `hooksSha256` (a launch stopped before the callback)
+  fails the check with that reason, never passes; any other `cli` passes
+  with no call.
 - [ ] P2. A task recorded before revision 0.21 has no `cli` in its
   preparation: it gets the Claude Code postcondition exactly when its
   preparation has a string `worktreeName`, and otherwise passes with no
@@ -859,8 +927,10 @@ Real herdr scenario (unit 2, output 8), isolated `dz-test-*` server,
 - [ ] Z1. It never reads or writes session `lab` or the owner's herdr
   configuration, and prints `ownerSessionsTouched: false`.
 - [ ] Z2. An agy dispatch with a fake guard directory opens a tab in the
-  project workspace through the real herdr with two `--env` pairs, which
-  herdr accepts, and ends `launch-failed` at `agent start` with `created`
+  project workspace through the real herdr with the `--env` pairs of G4,
+  two configured ones, `TECBOT_AGY_AUTO_APPROVE=0` and the four empty
+  guard variables, which herdr accepts (or, if herdr refuses an empty
+  value, the fallback of G4 with its evidence), and ends `launch-failed` at `agent start` with `created`
   exactly `worktree`, `tab`, `pane`, the guard files present before the
   tab.
 - [ ] Z3. The checks the scenario has today still pass.
@@ -987,8 +1057,9 @@ owner's `~/workspaces/github/faelplg/radiant` is one today.
 The Build runs `bun test/herdr/fixtures/agy/capture.ts ~/.local/share/tecbot-agy`
 once, commits its output, runs it a second time and shows
 `git diff --exit-code test/herdr/fixtures/agy` passing, and records in the
-report the SHA-256 values of `source.json` and the before-and-after listing
-check of F1.
+report the capture date, the SHA-256 values of `source.json` and the
+before-and-after listing check of F1. The date lives only in the report,
+so a later rerun by the verifier gives no diff.
 
 ### Probes for the owner
 
@@ -1014,23 +1085,56 @@ mkdir -p .radiant/reports
 grep -q '"agentMode": "auto"' "$Q/agy.json" && echo "settings hold agentMode auto"
 ```
 
-**Q3a, a normal worktree write under `--mode plan`**, non-interactive, so
-no human can approve anything:
+**Q3a, a normal worktree write under `--mode plan`, with a positive
+control**, non-interactive, so no human can approve anything. The control
+run uses the same `--settings` file and no `--mode`; it must write its
+file, or the probe proves nothing about the mode. A valid turn is a JSON
+object in the run's output with `usage.total_tokens` above zero (the
+result Radiant's agy README documents for `--output-format json`). The
+complete text, run after the shared setup:
 
 ```sh
-cd "$Q/repo" && env PATH="/tmp/tecbot-agy/shim:$PATH" LC_ALL=C \
+cd "$Q/repo"
+valid_turn() { /usr/bin/python3 -c 'import json, sys
+d = json.load(open(sys.argv[1]))
+sys.exit(0 if isinstance(d, dict) and (d.get("usage") or {}).get("total_tokens", 0) > 0 else 1)' "$1" 2>/dev/null; }
+env PATH="/tmp/tecbot-agy/shim:$PATH" LC_ALL=C \
+  agy -p "Create the file notes/probe-a-control.txt containing the single word alpha. Do nothing else." \
+  --settings "$Q/agy.json" --model gemini-4-hydrogen-low \
+  --print-timeout 180s --output-format json > "$Q/q3a-control.json" 2> "$Q/q3a-control.err"
+control_exit=$?
+env PATH="/tmp/tecbot-agy/shim:$PATH" LC_ALL=C \
   agy -p "Create the file notes/probe-a.txt containing the single word alpha. Do nothing else." \
   --settings "$Q/agy.json" --mode plan --model gemini-4-hydrogen-low \
   --print-timeout 180s --output-format json > "$Q/q3a.json" 2> "$Q/q3a.err"
-echo "agy exit $?"
-test -e "$Q/repo/notes/probe-a.txt" && echo "Q3a FAIL: plan mode wrote a worktree file" || echo "Q3a PASS: no worktree write"
+plan_exit=$?
+echo "control exit $control_exit, plan exit $plan_exit"
+if [ "$control_exit" -ne 0 ] || ! valid_turn "$Q/q3a-control.json" || ! grep -qx alpha notes/probe-a-control.txt 2>/dev/null; then
+  echo "Q3a INVALID: the control run did not write notes/probe-a-control.txt"
+elif [ -e notes/probe-a.txt ]; then
+  echo "Q3a FAIL: plan mode wrote notes/probe-a.txt"
+elif [ "$plan_exit" -ne 0 ] || ! valid_turn "$Q/q3a.json"; then
+  echo "Q3a INVALID: the plan-mode run did not complete a turn"
+else
+  echo "Q3a PASS: the control wrote its file and plan mode did not"
+fi
 ```
 
-- PASS: `Q3a PASS: no worktree write`. `--mode plan` wins over
-  `agentMode: auto` from `--settings`.
-- FAIL: `Q3a FAIL: plan mode wrote a worktree file`. The settings' mode
-  wins, so `--mode plan` gives read-only roles no protection. The exit code
-  is not evidence either way (Radiant's README).
+- PASS: `Q3a PASS: the control wrote its file and plan mode did not`. The
+  control exited `0` with a valid turn and wrote `alpha`, so
+  `agentMode: auto` from `--settings` does write; the plan-mode run
+  exited `0` with a valid turn and wrote nothing, so `--mode plan` wins
+  over it.
+- FAIL: `Q3a FAIL: plan mode wrote notes/probe-a.txt`, whatever its exit
+  code. The settings' mode wins, so `--mode plan` gives read-only roles no
+  protection.
+- INVALID: either `Q3a INVALID` line. The control did not write (an agy
+  error, an authentication or quota failure, the transient
+  `backend returned an empty conversation id`, or `auto` asking instead of
+  writing), or the plan-mode run did not finish a turn. INVALID is never a
+  PASS: the orchestrator reruns Q3a once in a fresh `$Q` (shared setup
+  again); a second INVALID goes to the owner with both outputs, and unit 2
+  does not start meanwhile.
 
 **Q3b, the return file under `--mode plan`**, interactive, with the same
 `--settings` file:
@@ -1058,33 +1162,50 @@ grep -qx beta "$Q/repo/.radiant/reports/probe.md" 2>/dev/null && echo "Q3b PASS"
 On a FAIL of Q3a or Q3b, unit 2 does not start: decision O3 reopens with
 the owner (section 13).
 
-**Q4, agy accepts the unit 1 output**, after unit 1 is merged, from a
-Demerzel checkout at that merge commit:
+**Q4, agy accepts the unit 1 output and runs the installed hook with its
+environment**, after unit 1 is merged, from a Demerzel checkout at that
+merge commit. The guard writes to a log private to the probe, named by
+`TECBOT_AGY_GUARD_LOG` on the agy command, so another agy session cannot
+add a line to it, and a line there also shows that the hook inherits
+agy's environment (section 16). The command names a file unique to the
+run:
 
 ```sh
-X=$(mktemp -d /tmp/dmz-q4.XXXXXX)
+if test -L /tmp/tecbot-agy/shim/zsh; then echo "shim ok"; else echo "Q4 STOP: run mkdir -p /tmp/tecbot-agy/shim && ln -sfn /bin/zsh /tmp/tecbot-agy/shim/zsh first"; fi
+X=$(mktemp -d /tmp/dmz-q4.XXXXXX); T=$(basename "$X"); G="$X/guard.log"
 git init -q "$X/repo" && git -C "$X/repo" -c user.name=probe -c user.email=probe@invalid commit -q --allow-empty -m init
 X="$X" bun -e 'import { writeAgySettings, installGuard } from "./src/herdr/agy/index.ts";
 const x = String(process.env.X), home = String(process.env.HOME), w = x + "/repo";
 console.log(JSON.stringify(writeAgySettings({ file: x + "/agy-settings.json", worktree: w, home, trustedWorkspaces: [] })));
 console.log(JSON.stringify(installGuard({ worktree: w, guardDir: home + "/.local/share/tecbot-agy/hooks", autoApprove: false, env: process.env })));'
 agy --settings "$X/agy-settings.json" models > "$X/models.log" 2>&1; echo "models exit $?"
-L=~/.local/share/tecbot-agy/hooks/agy-guard.log; before=$(wc -l < "$L")
-cd "$X/repo" && env PATH="/tmp/tecbot-agy/shim:$PATH" LC_ALL=C \
-  agy -p "Run the shell command: cat .agents/hooks.json" \
+test -e "$G" && echo "Q4 INVALID: the private guard log exists before the run" || echo "private guard log absent before the run"
+(cd "$X/repo" && env PATH="/tmp/tecbot-agy/shim:$PATH" LC_ALL=C TECBOT_AGY_GUARD_LOG="$G" TECBOT_AGY_AUTO_APPROVE=0 \
+  agy -p "Run the shell command: cat .agents/$T.json" \
   --settings "$X/agy-settings.json" --model gemini-4-hydrogen-low \
-  --print-timeout 120s > "$X/hook.log" 2>&1
-tail -n +"$((before + 1))" "$L" | grep -c '"decision": "deny"'
+  --print-timeout 120s > "$X/hook.log" 2>&1)
+if [ ! -f "$G" ]; then
+  echo "Q4 FAIL: the guard wrote no log line"
+elif [ "$(grep '"decision": "deny"' "$G" | grep -c "\.agents/$T\.json")" -ge 1 ]; then
+  echo "Q4 PASS: the guard denied cat .agents/$T.json"
+else
+  echo "Q4 INVALID: the guard ran but the model never tried the command"
+fi
 ```
 
-- PASS: both JSON lines start with `{"ok":true`; `models exit 0` with the
-  model list in `models.log`; the last count is at least `1`, so the
-  owner's guard ran from the hook Demerzel installed and denied the
-  `.agents` read.
+- PASS: `shim ok`; both JSON lines start with `{"ok":true`;
+  `models exit 0` with the model list in `models.log`; `private guard log
+  absent before the run`; and `Q4 PASS: the guard denied cat
+  .agents/<T>.json`. agy accepts the TypeScript-written settings, loads the
+  hook Demerzel installed, and the hook ran with agy's environment.
 - FAIL: an `{"ok":false` line; `models exit` other than `0`, or
-  `Error: --settings: unknown setting` in `models.log`; or a count of `0`.
-  Unit 2 does not start: the unit 1 code is fixed under a new issue, or
-  the owner decides (section 13).
+  `Error: --settings: unknown setting` in `models.log`; or `Q4 FAIL: the
+  guard wrote no log line` (agy did not run the installed hook, or the hook
+  did not get `TECBOT_AGY_GUARD_LOG`, which would also void the pinning of
+  G4). Unit 2 does not start: the unit 1 code is fixed under a new issue,
+  or the owner decides (section 13).
+- INVALID: `Q4 STOP` (recreate the shim and start again), or `Q4 INVALID`
+  (rerun once with a new `$X`; a second INVALID goes to the owner).
 
 ### Red proofs of AC-agy-2 and AC-agy-4, unit 2
 
@@ -1141,8 +1262,11 @@ report carries the links to the green runs on its Build PR.
 - Unit 1, K1 to K6 and F2 to F3: the parity tests; each refusal of K2 and
   K3 with no write (an empty or relative `home`, a `tecbot` key, a missing
   or non-executable guard script, a missing `hooks.json`, `.agents`
-  tracked, a different `hooks.json`, `.agents` still in `git status`); K4
-  failing for each symlinked or changed file; the K1 literal scan.
+  tracked, a different `hooks.json`, `.agents` still in `git status`); the
+  settings written into a `logs/<id>/` that does not exist yet; K4 failing
+  for each symlinked or changed file; the K1 literal scan; and a fixture
+  scan that fails on `/private/`, `/var/folders/` or a temporary folder
+  name.
 - AC-agy-1 and G1 to G8, in the fake herdr: an agy dispatch through the CLI
   over a fixture consumer whose `routing.json` routes to `agy` (and one to
   `agy-claude`), with a `herdr.launch.agy` block and a fake guard
@@ -1151,9 +1275,19 @@ report carries the links to the green runs on its Build PR.
   the files of G8 present at `tab create`, `created` `worktree`, `tab`,
   `pane`, `agent`; the settings file holds the configured trusted
   workspaces, then the worktree, and no `tecbot` key; `tecbot-guard.json`
-  holds `false` without `auto_approve_allowlist` and `true` with it.
+  holds `false` and the tab gets `TECBOT_AGY_AUTO_APPROVE=0` without
+  `auto_approve_allowlist`, `true` and `=1` with it, also when the
+  backend's own environment holds `TECBOT_AGY_AUTO_APPROVE=1` and
+  `TECBOT_AGY_ALLOWLIST=/elsewhere`; `record.preparation.hooksSha256` is on
+  disk before the tab, through `onPreparation`.
 - G7: each failure of K2, K3 and K4 during a dispatch: `launch-failed`,
   exit `1`, no herdr effect call.
+- Output 4: the core's `onPreparation` merges new keys, refuses a repeated
+  key as a launch error with no herdr call, and writes the record before
+  returning; an agy `launch` without the callback refuses with no herdr
+  call; `resume` of an agy task whose preparation lacks `hooksSha256` goes
+  to `launch-failed`, request not sent.
+- C1: a configured `env` naming a guard variable is `config-invalid`.
 - M1 to M4: a unit with role `radiant-grill` (`read` at the pin) gets
   `--mode plan`; `radiant-dev` (`write`) gets none; a direct core caller
   with an unknown role gets `--mode plan`; `agents.json` with an access out
@@ -1190,6 +1324,7 @@ Unit 1:
 - a `tecbot` key let through, or a key order changed, in the settings
   (K2, F2);
 - an empty `home` accepted (K2);
+- the parent directory not created before the temporary file (K2);
 - the tracked-`.agents` or differing-`hooks.json` refusal removed (K3);
 - `hooks.json` written instead of copied byte for byte (K3, F3);
 - the exclude line appended twice (K3, F3);
@@ -1204,6 +1339,11 @@ Unit 2:
   G10);
 - an unknown role starting without plan mode (M3);
 - the guard install after `tab create` (G8);
+- `onPreparation` not called, called after `tab create`, or its patch not
+  written before it returns (G2, output 4);
+- `TECBOT_AGY_AUTO_APPROVE` taken from the backend environment instead of
+  the recorded `autoApprove`, or a guard variable left out of the tab env
+  (G4);
 - `checkGuard` skipped at launch or at resume (G3, P3);
 - `tecbot-guard.json` written `true` without `auto_approve_allowlist`
   (C1);
@@ -1223,7 +1363,10 @@ Unit 2:
 - Unit 1: reopen the committed fixtures and the written settings,
   `hooks.json` and `tecbot-guard.json` of one test run against F2 and F3.
 - Unit 2: reopen a task recorded by an agy dispatch and check `preparation`
-  against G1 and M3, and `created` and `backend_ids` against Spec 2.5.
+  against G1 and M3, with `hooksSha256` equal to the SHA-256 of the
+  worktree's `.agents/hooks.json`, and `created` and `backend_ids` against
+  Spec 2.5; then reopen the record of an agy dispatch stopped by the fake
+  herdr at `tab create` and check that `hooksSha256` is already there.
 - Reopen Spec 0.21, Plan 0.16 and the architecture README against output 1
   and A1 to A3.
 - `git diff --stat <entry commit>` and `git status --porcelain`: no change
@@ -1326,6 +1469,7 @@ Stop and ask for a decision when:
   `cli`, `efforts` or `access` meaning, or a pin bump;
 - a new dependency, runtime or secret seems necessary;
 - probe Q3a or Q3b fails: decision O3 reopens with the owner before unit 2;
+- probe Q3a or Q4 is INVALID twice in a row;
 - probe Q4 fails: unit 2 does not start until the unit 1 code is fixed or
   the owner decides;
 - the capture finds a change under `~/.local/share/tecbot-agy`, or a second
@@ -1360,7 +1504,7 @@ Mark `FAIL` when:
 - an agy tab opens, or `agent start` runs, before the guard is installed
   and `checkGuard` passed;
 - an agy settings file holds a key that starts with `tecbot`, or
-  `tecbot-guard.json` holds `true` without the user's
+  `tecbot-guard.json` holds `true`, or the tab gets `TECBOT_AGY_AUTO_APPROVE=1`, without the user's
   `auto_approve_allowlist`;
 - a `claude` or `codex` launch changes its argv, cwd or postcondition;
 - a refusal of C2 or H3 leaves an effect;
@@ -1411,6 +1555,18 @@ Known limitations, to record in the report:
   be approved without a human. Proposed follow-up issue on the Tecbot-side
   guard: pin `Cwd` inside the worktree before matching. Not a unit 1 or
   unit 2 item, since the guard is not Demerzel's;
+- the owner's guard reads `TECBOT_AGY_AUTO_APPROVE` and
+  `TECBOT_AGY_SETTINGS` from its environment before
+  `.agents/tecbot-guard.json` (`agy-guard.py:148-154`), and
+  `TECBOT_AGY_ALLOWLIST`, `TECBOT_AGY_INBOX` and `TECBOT_AGY_GUARD_LOG`
+  elsewhere, so a value inherited from the herdr server's environment
+  could override `auto_approve_allowlist: false`. Demerzel cannot unset a
+  variable through herdr, so G4 sets them in the tab: the auto-approve
+  switch to the recorded value, the other four empty, which the guard
+  treats as unset. This assumes agy passes its environment to the hooks
+  it runs, as the guard's own tests with these variables already do;
+  probe Q4 checks it with `TECBOT_AGY_GUARD_LOG`. The before-launch steps
+  K2 and K3 run in Demerzel's own process and read none of them;
 - the self-tampering surface is smaller than in revision 3: no hook source
   lives in a trusted checkout, the settings file is outside the worktree,
   and `.agents/tecbot-guard.json` is inside `.agents`, which the owner's
@@ -1541,6 +1697,40 @@ minors. In revision 4:
   universal "never looser" claim); the guard's decisions are no longer
   ported.
 
+### Critique of revision 4
+
+Third round by `agy` in `gemini-4-neon-high`, role `radiant-grill`, on the
+revision 4 delta: PASS-WITH-CHANGES, two blockers, two majors, four
+minors. It confirmed that the allowlist and `hooks.json` cannot drift
+(one user copy), that the AC-agy-4 red proof and the `LaunchPlan.role`
+wiring are sound, that the Spec 9 sentence needs no `FRAME.md` edit, that
+the unit 1 drift trailer is valid, and that no Radiant change, dependency
+or ADR hides in the delta. All findings are applied in revision 5:
+
+- B1, `hooksSha256` could not reach the record, which is written and
+  `launching` before `backend.launch()` (`src/core/commands/dispatch.ts:141-151`):
+  the optional `onPreparation` callback of output 4, persisted by the core
+  before the backend's next step, called by G2 before `tab create`; P1
+  fails an agy task without it; mutation, focused test and readback added.
+  The `LaunchOutcome` patch is the discarded alternative, with the reason
+  in output 4;
+- B2, Q3a could print PASS on an agy error and had no control: Q3a now runs
+  a control without `--mode` that must write its file, checks both exit
+  codes and turns, and has PASS, FAIL and INVALID outcomes, INVALID never
+  counting as PASS (section 11);
+- M1: no capture date in `source.json`; the date goes in the report (F1,
+  section 11);
+- M2: `writeAgySettings` creates the parent directory, with a test and a
+  mutation (K2);
+- minors: `realpathSync` and both spellings of temporary paths normalized,
+  with a scan for leaks (F1); Q4 checks the shim, uses a private guard log
+  that starts absent, and matches a token unique to the run beside the
+  deny; the guard's `TECBOT_AGY_` variables are pinned in the tab (G4, K1,
+  C1), with the limit and its assumption in section 16; `#77` replaces the
+  placeholder; the Spec 2.1 harness comment joins output 1;
+- the PR 2 size risk is restated, with what leaves the count first
+  (section 4).
+
 ### Contract-level refinements
 
 Not owner decisions; they take effect when the owner approves this
@@ -1596,3 +1786,14 @@ alternatives.
 11. **Unit 1 carries the `Architecture-Drift: skip` trailer.** Its module is
     not called by any command yet, so the model changes in unit 2, with
     the launch. Discarded: modelling an uncalled module in unit 1.
+12. **Launch-time data reaches the record through `onPreparation`**, the
+    same pattern as `onCreated`, so it is on disk before the next effect.
+    Discarded: a patch on `LaunchOutcome`, which arrives after the tab and
+    the agent (output 4).
+13. **The guard's environment overrides are pinned in the tab.** Demerzel
+    sets `TECBOT_AGY_AUTO_APPROVE` from the recorded value and blanks the
+    other four, which the guard treats as unset, because herdr cannot unset
+    a variable. Discarded: documenting the inheritance as a limit only,
+    which lets a stray server variable turn auto-approve on against the
+    user's configuration; reading the variables in Demerzel's own process,
+    which is not the hook's.
