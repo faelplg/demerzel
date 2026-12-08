@@ -127,7 +127,7 @@ demerzel units [--contract <path>]
 demerzel wait <id>... [--timeout <ms>]
 demerzel collect <id>
 demerzel close <id> [--discard-worktree]
-demerzel doctor [--json]
+demerzel doctor
 demerzel --version
 ```
 

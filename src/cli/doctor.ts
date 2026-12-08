@@ -34,12 +34,12 @@ function trustStatus(cli: "claude" | "codex", home: string | undefined, checkout
   }
 }
 
-function harnessChecks(env: Env, cwd: string, mainCheckout: string | undefined): DoctorCheck[] {
+function harnessChecks(env: Env, mainCheckout: string | undefined): DoctorCheck[] {
   return (["claude", "codex"] as const).flatMap((cli): DoctorCheck[] => {
     const name = cli === "claude" ? "Claude Code" : "Codex";
     const loginFix = cli === "claude" ? "Run claude auth login." : "Run codex login.";
     const override = env[cli === "claude" ? "CLAUDE_CONFIG_DIR" : "CODEX_HOME"];
-    const login = override ? null : loginStatus(cli, env, cwd);
+    const login = override ? null : loginStatus(cli, env);
     const trust = override ? null : trustStatus(cli, env["HOME"], mainCheckout);
     return [
       login === true
@@ -104,10 +104,12 @@ export async function doctor(cwd: string, inputEnv: Env): Promise<{ code: 0 | 1;
   const executable = (id: string, fix: string): DoctorCheck => onPath(id)
     ? { id, status: "ok", message: `${id} is on PATH.`, fix: null }
     : { id, status: "fail", message: `${id} is missing from PATH.`, fix };
+  const bunFix = "Install Bun 1.4.2 or newer and add bun to PATH.";
+  const bun = executable("bun", bunFix);
   const checks: DoctorCheck[] = [
-    versionAtLeast(Bun.version, "1.4.2")
-      ? { id: "bun", status: "ok", message: `Bun ${Bun.version} is running this command.`, fix: null }
-      : { id: "bun", status: "fail", message: `Bun ${Bun.version} is below the required version.`, fix: "Install Bun 1.4.2 or newer." },
+    bun.status === "fail" ? bun : versionAtLeast(Bun.version, "1.4.2")
+      ? { id: "bun", status: "ok", message: `Bun ${Bun.version} is running this command and bun is on PATH.`, fix: null }
+      : { id: "bun", status: "fail", message: `Bun ${Bun.version} is below the required version.`, fix: bunFix },
     executable("git", "Install git and add it to PATH."),
     executable("python3", "Install Python 3.9 or newer and add python3 to PATH."),
   ];
@@ -131,7 +133,7 @@ export async function doctor(cwd: string, inputEnv: Env): Promise<{ code: 0 | 1;
     );
   }
   checks.push(
-    ...harnessChecks(env, cwd, project?.mainCheckout),
+    ...harnessChecks(env, project?.mainCheckout),
     { id: "agy-login", status: "unknown", message: "agy login needs human confirmation.", fix: "Open agy and verify sign-in." },
     { id: "agy-trust", status: "unknown", message: "agy trust needs human confirmation.", fix: "Open the main checkout in agy and verify trust." },
     { id: "agy-shim", status: "unknown", message: "This version cannot check the agy launch shim.", fix: null },

@@ -33,10 +33,15 @@ export function doctorPin(block: Record<string, unknown> | null, project: string
     const pinned = git(root, ["rev-parse", "--verify", "--quiet", `${pin}^{commit}`], env);
     if (pinned.code !== 0 || pinned.stdout !== pin) return { status: "fail", message: `${message} The checkout does not contain the pin commit.`, fix };
     const diff = git(root, ["diff", "--ignore-submodules=none", "--no-renames", "--no-ext-diff", "--no-textconv", "--name-only", "-z", pin, head.stdout, "--"], env);
-    const ciOnly = diff.code === 0 && diff.stdout.split("\0").filter(Boolean).every((path) => path.startsWith(".github/"));
-    return ciOnly
-      ? { status: "warn", message: `${message} The difference is CI-only.`, fix }
-      : { status: "fail", message, fix };
+    if (diff.code !== 0) return { status: "fail", message: `${message} Could not compare the trees.`, fix };
+    const paths = diff.stdout.split("\0").filter(Boolean);
+    if (paths.length === 0) return { status: "fail", message: `${message} The trees are identical but the commits differ.`, fix };
+    if (!paths.every((path) => path.startsWith(".github/"))) return { status: "fail", message, fix };
+    // The pin gate returns its revision mismatch before checking for dirt.
+    const status = git(root, ["status", "--porcelain", "--untracked-files=all"], env);
+    if (status.code !== 0) return { status: "fail", message: `${message} Could not check the checkout for local changes.`, fix };
+    if (status.stdout !== "") return { status: "fail", message: `${message} The Radiant checkout also has local changes.`, fix };
+    return { status: "warn", message: `${message} The difference is CI-only.`, fix };
   } catch {
     return failed;
   }

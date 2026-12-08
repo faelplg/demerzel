@@ -1,3 +1,4 @@
+import { isAbsolute } from "node:path";
 import type { Env } from "../core/env.ts";
 
 const STATUS_COMMANDS = {
@@ -7,13 +8,20 @@ const STATUS_COMMANDS = {
 
 // The subprocess output can include credentials. Only the interpreted
 // status leaves this module, including when execution or parsing fails.
-export function loginStatus(cli: keyof typeof STATUS_COMMANDS, env: Env, cwd: string): boolean | null {
+export function loginStatus(cli: keyof typeof STATUS_COMMANDS, env: Env): boolean | null {
+  // Login is global. Resolve relative PATH entries from the probe's cwd.
+  const home = env["HOME"];
+  const cwd = home && isAbsolute(home) ? home : "/";
   const executable = Bun.which(cli, { PATH: env["PATH"] ?? "", cwd });
   if (executable === null) return null;
+  const user = env["USER"];
   try {
     const run = Bun.spawnSync([executable, ...STATUS_COMMANDS[cli].slice(1)], {
       cwd,
-      env: { HOME: env["HOME"], PATH: env["PATH"], LC_ALL: "C" },
+      env: {
+        HOME: home, PATH: env["PATH"], LC_ALL: "C",
+        ...(cli === "claude" && typeof user === "string" && user !== "" ? { USER: user } : {}),
+      },
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",

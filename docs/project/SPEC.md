@@ -1054,8 +1054,8 @@ A completed report has `ok: true` and no refusal. It exits 1 for any failed
 check and 0 otherwise. Invalid arguments use the `usage-invalid` refusal
 with exit 2 and an empty `checks` list.
 
-- Verify the running Bun version and look for Git, Python 3 and Demerzel
-  on PATH. An invalid user configuration fails the corresponding
+- Verify the running Bun version and look for Bun, Git, Python 3 and
+  Demerzel on PATH. An invalid user configuration fails the corresponding
   diagnostic checks.
 - Use the configured herdr session and the existing probe and snapshot.
   Resolve the workspace label for the main checkout with the ordinary
@@ -1065,8 +1065,10 @@ with exit 2 and an empty `checks` list.
   evidence warns. agy login and trust need human confirmation. The shim
   reports unknown until the agy launch configuration is available.
 - Use the Radiant pin gate on the caller checkout. A revision mismatch
-  names the checkout commit and project pin. A difference confined to
-  `.github/` warns. Other differences and an absent pin commit fail.
+  names the checkout commit and project pin. A clean checkout with at least
+  one changed path, all under `.github/`, warns. Local changes, identical
+  trees at distinct commits, other differences and an absent pin commit
+  fail.
 
 ## 5. Recusas
 
@@ -1164,8 +1166,11 @@ Recusas que esta Spec acrescenta, todas sem efeito:
   project lock and writes no file, registry entry or herdr state.
 - The process boundary permits `src/cli/doctor-login.ts` to run only the
   fixed `claude auth status --json` and `codex login status` argv, with
-  no shell, bounded output, a timeout and a minimal environment. Doctor
-  reads trust only from the default Claude Code JSON and Codex TOML files.
+  no shell, bounded output and a timeout. Both probes receive `HOME`,
+  `PATH` and `LC_ALL=C`. The Claude Code probe also receives a non-empty
+  caller `USER` for keychain lookup. Doctor resolves and runs each probe
+  from HOME, falling back to `/`. It reads
+  trust only from the default Claude Code JSON and Codex TOML files.
   It reports only the interpreted login and trust states. It emits no
   harness output, private file paths or secrets, and does not run agy.
 

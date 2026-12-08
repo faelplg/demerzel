@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import pkg from "../../package.json" with { type: "json" };
 import type { DoctorCheck, DoctorEnvelope } from "../../src/cli/doctor.ts";
@@ -41,9 +41,23 @@ describe("doctor", () => {
     return result.stdout;
   };
   const gitIn = (dir: string, ...args: string[]) => gitInEnv(sb.env, dir, ...args);
+  const commit = (checkout: string, file: string) => {
+    const path = join(checkout, file);
+    mkdirSync(join(path, ".."), { recursive: true });
+    writeFileSync(path, "doctor fixture\n");
+    gitIn(checkout, "add", "--", file);
+    gitIn(checkout, "commit", "-qm", "fixture change");
+    return gitIn(checkout, "rev-parse", "HEAD");
+  };
   const config = (root: string) => writeConfig(sb, {
     schema: 1, herdr: { session: "doctor-test", workspace_labels: { [sb.repo]: LABEL } }, radiant: { root },
   });
+  const cloneRadiant = (): string => {
+    const checkout = join(sb.root, "radiant");
+    gitIn(sb.root, "clone", "--quiet", "--local", "--shared", radiant, checkout);
+    config(checkout);
+    return checkout;
+  };
   const scripts = (claude: string, codex: string) => {
     const command = (name: string, args: string, body: string) => {
       const path = join(bin, name);
@@ -110,6 +124,8 @@ ${body}
   });
   afterEach(() => sb.cleanup());
 
+  // Protects: the configured herdr probe and start command.
+  // Fails if stopped herdr is accepted or the fix loses the session or server command.
   test("AC1 stopped herdr exits 1 and gives the configured start command", () => {
     fake.script({ running: false });
     const result = cli();
@@ -118,27 +134,19 @@ ${body}
     expect(fake.calls()).toEqual([["--session", "doctor-test", "status", "--json"]]);
   });
 
+  // Protects: pin equality, CI-only warnings, non-CI failures and absent pins.
+  // Fails if doctor misclassifies the comparison, or omits either commit or the fix.
   test("AC2 compares both commits, warns only for CI differences and fails without the pin", () => {
-    const checkout = join(sb.root, "radiant");
-    gitIn(sb.root, "clone", "--quiet", "--local", "--shared", radiant, checkout);
-    config(checkout);
+    const checkout = cloneRadiant();
     expect(check(report(), "radiant-pin").status).toBe("ok");
-    const commit = (file: string) => {
-      const path = join(checkout, file);
-      mkdirSync(join(path, ".."), { recursive: true });
-      writeFileSync(path, "doctor fixture\n");
-      gitIn(checkout, "add", "--", file);
-      gitIn(checkout, "commit", "-qm", "fixture change");
-      return gitIn(checkout, "rev-parse", "HEAD");
-    };
-    const ci = commit(".github/doctor-fixture.yml");
+    const ci = commit(checkout, ".github/doctor-fixture.yml");
     const ciResult = cli("--json");
     const warn = check(report(ciResult), "radiant-pin");
     expect(ciResult.code).toBe(0);
     expect(warn).toMatchObject({ status: "warn", fix: expect.stringContaining(pin) });
     for (const text of [ci, pin, "CI-only"]) expect(warn.message).toContain(text);
 
-    const changed = commit("doctor-fixture.md");
+    const changed = commit(checkout, "doctor-fixture.md");
     const failure = cli("--json");
     expect(failure.code).toBe(1);
     const fail = check(report(failure), "radiant-pin");
@@ -154,6 +162,8 @@ ${body}
     });
   });
 
+  // Protects: the distinction between missing and ambiguous workspace labels.
+  // Fails if either case succeeds or loses the configured label and its fix.
   test("AC3 missing and ambiguous workspace labels fail separately and name the configured label", () => {
     fake.script({ extraWorkspaces: [] });
     const missing = cli("--json");
@@ -169,6 +179,8 @@ ${body}
     });
   });
 
+  // Protects: positive and negative prerequisites and trust for the main checkout.
+  // Fails if unavailable or malformed evidence returns ok, or linked checkout trust is used.
   test("AC4 checks prerequisites and main checkout trust, and reports unavailable agy checks", () => {
     const linked = join(sb.root, "linked");
     gitIn(sb.repo, "worktree", "add", "--quiet", "--detach", linked, "HEAD");
@@ -199,6 +211,8 @@ ${body}
     for (const id of ["claude-login", "codex-login"]) expect(check(absent, id)).toMatchObject({ status: "warn", fix: expect.any(String) });
   });
 
+  // Protects: a healthy installation through the executable symlink.
+  // Fails if the shebang, package version, healthy exit or text summary breaks.
   test("AC5 installed symlink reports the package version and a healthy doctor run exits 0", () => {
     const symlink = join(bin, "demerzel");
     expect(run([symlink, "--version"], fake.env, sb.repo)).toEqual({ code: 0, stdout: `${pkg.version}\n`, stderr: "" });
@@ -210,6 +224,8 @@ ${body}
     expect(result.stdout.trimEnd().split("\n")).toHaveLength(15);
   });
 
+  // Protects: the JSON envelope and a fix for every warning or failure.
+  // Fails if a check disappears, duplicates an ID or loses a required field or fix.
   test("AC6 JSON preserves the envelope and gives every warning and failure a fix", () => {
     fake.script({ running: false });
     scripts("exit 1", "exit 1");
@@ -226,23 +242,41 @@ ${body}
     }
   });
 
-  test("AC7 doctor leaves HOME, config, project, registry and herdr state byte-identical", () => {
+  // Protects: the read-only guarantee at an exact pin and a revision mismatch.
+  // Fails if doctor changes HOME, config, project, registry, herdr or either Radiant checkout state.
+  test("AC7 doctor leaves both Radiant revisions and local state byte-identical", () => {
+    const checkout = cloneRadiant();
     const registry = resolveProject(sb.repo, sb.env)!.dir;
     mkdirSync(join(registry, "tasks"), { recursive: true });
     writeFileSync(join(registry, "tasks", "existing.json"), '{"fixture":true}\n');
-    const snapshot = () => [home, sb.configHome, sb.repo, sb.stateHome].map(tree);
-    const before = snapshot();
+    const snapshot = () => [home, sb.configHome, sb.repo, sb.stateHome, checkout].map(tree);
     const herdrBefore = fake.state();
     const env = { ...fake.env, BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" };
-    expect(run([CLI, "doctor"], env, sb.repo).code).toBe(0);
-    expect(snapshot()).toEqual(before);
+    const verify = (expected: "ok" | "warn", ageSeconds: number) => {
+      // Stale cached stat data gives Git a reason to rewrite the index even
+      // though the file content is unchanged and the checkout stays clean.
+      const stale = new Date(Date.now() - ageSeconds * 1000);
+      utimesSync(join(checkout, "validators", "check_project.py"), stale, stale);
+      const before = snapshot();
+      const result = run([CLI, "doctor", "--json"], env, sb.repo);
+      expect(snapshot()).toEqual(before);
+      expect(result.code).toBe(0);
+      expect(check(report(result), "radiant-pin").status).toBe(expected);
+    };
+    verify("ok", 120);
+    commit(checkout, ".github/doctor-readonly.yml");
+    verify("warn", 240);
     expect(fake.state()).toEqual(herdrBefore);
     expect(fake.calls()).toEqual([
+      ["--session", "doctor-test", "status", "--json"],
+      ["--session", "doctor-test", "api", "snapshot"],
       ["--session", "doctor-test", "status", "--json"],
       ["--session", "doctor-test", "api", "snapshot"],
     ]);
   });
 
+  // Protects: the privacy boundary and English messages in both output formats.
+  // Fails if raw login or trust data leaks, even when the probe or parsing fails.
   test("AC8 successful and malformed harness data stays private in both English outputs", () => {
     const verify = () => {
       for (const args of [[], ["--json"]]) {
@@ -263,6 +297,8 @@ ${body}
     expect(check(report(), "codex-trust").message).toBe("Could not confirm Codex trust for the main checkout.");
   });
 
+  // Protects: the common usage refusal before probes can run.
+  // Fails if doctor accepts an unknown option or probes herdr before refusing.
   test("AC9 unknown flags refuse with exit 2 and no probes", () => {
     const result = cli("--unknown");
     expect(result.code).toBe(2);
@@ -274,4 +310,108 @@ ${body}
     expect(report(json)).toMatchObject({ ok: false, command: "doctor", checks: [], refusal: { code: "usage-invalid" } });
     expect(fake.calls()).toEqual([]);
   });
+
+  // Protects: local changes block the CI-only downgrade.
+  // Fails if a committed CI-only diff can conceal untracked non-CI files.
+  test("F1 CI-only commits with local changes fail", () => {
+    const checkout = cloneRadiant();
+    const head = commit(checkout, ".github/doctor-fixture.yml");
+    writeFileSync(join(checkout, "untracked-doctor-fixture.md"), "local change\n");
+    const result = cli("--json");
+    const item = check(report(result), "radiant-pin");
+    expect(item).toMatchObject({ status: "fail", fix: expect.stringContaining(pin) });
+    for (const value of [head, pin, "also has local changes"]) expect(item.message).toContain(value);
+    expect(result.code).toBe(1);
+  });
+
+  // Protects: a CI-only warning requires at least one changed CI path.
+  // Fails if an empty commit can turn a revision mismatch into a warning.
+  test("F2 distinct commits with identical trees fail", () => {
+    const checkout = cloneRadiant();
+    gitIn(checkout, "commit", "--allow-empty", "-qm", "empty fixture commit");
+    const head = gitIn(checkout, "rev-parse", "HEAD");
+    const result = cli("--json");
+    const item = check(report(result), "radiant-pin");
+    expect(item).toMatchObject({ status: "fail", fix: expect.stringContaining(pin) });
+    for (const value of [head, pin, "trees are identical"]) expect(item.message).toContain(value);
+    expect(item.message).not.toContain("CI-only");
+    expect(result.code).toBe(1);
+  });
+
+  // Protects: Bun must be available to later commands through PATH.
+  // Fails if launching with an absolute interpreter hides a missing bun.
+  test("F3 missing bun on PATH fails even under a running Bun executable", () => {
+    unlinkSync(join(bin, "bun"));
+    const result = run([process.execPath, CLI, "doctor", "--json"], fake.env, sb.repo);
+    expect(check(report(result), "bun")).toMatchObject({
+      status: "fail", message: expect.stringContaining("missing from PATH"), fix: expect.stringContaining("Install Bun"),
+    });
+    expect(result.code).toBe(1);
+  });
+
+  // Protects: the global login result uses HOME for lookup and execution.
+  // Fails if a relative PATH entry in the project can shadow either probe,
+  // or if the selected probe runs in the project and sees its local settings.
+  test("F6 login probes use a neutral cwd for lookup and execution", () => {
+    const relativeBin = "project-bin";
+    const shadow = join(sb.repo, relativeBin);
+    mkdirSync(shadow);
+    for (const name of ["claude", "codex"]) {
+      writeFileSync(join(shadow, name), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    }
+    scripts(
+      `[ "$PWD" = "$HOME" ] || exit 64; printf '%s\\n' '{"loggedIn":true}'`,
+      `[ "$PWD" = "$HOME" ] || exit 64; printf '%s\\n' 'Logged in using ChatGPT' >&2`,
+    );
+    const env = { ...fake.env, PATH: `${relativeBin}:${fake.env["PATH"]}` };
+    const result = report(run([CLI, "doctor", "--json"], env, sb.repo));
+    for (const id of ["claude-login", "codex-login"]) expect(check(result, id).status).toBe("ok");
+
+    scripts(
+      `[ "$PWD" = / ] || exit 64; printf '%s\\n' '{"loggedIn":true}'`,
+      `[ "$PWD" = / ] || exit 64; printf '%s\\n' 'Logged in using ChatGPT' >&2`,
+    );
+    const fallback = report(run([CLI, "doctor", "--json"], { ...fake.env, HOME: undefined }, sb.repo));
+    for (const id of ["claude-login", "codex-login"]) expect(check(fallback, id).status).toBe("ok");
+  });
+
+  // Protects: Claude Code can identify the caller for its keychain lookup.
+  // Fails if the login probe drops USER or the Codex probe receives it.
+  test("Claude login preserves keychain USER only for Claude Code", () => {
+    scripts(
+      `if [ "$USER" = "doctor-fixture-user" ]; then
+  printf '%s\\n' '{"loggedIn":true}'
+else
+  printf '%s\\n' '{"loggedIn":false}'
+  exit 1
+fi`,
+      `[ -z "$USER" ] || exit 64; printf '%s\\n' 'Logged in using ChatGPT' >&2`,
+    );
+    const probe = (USER: string | undefined) => report(run([CLI, "doctor", "--json"], { ...fake.env, USER }, sb.repo));
+    const signedIn = probe("doctor-fixture-user");
+    expect(check(signedIn, "claude-login").status).toBe("ok");
+    expect(check(signedIn, "codex-login").status).toBe("ok");
+    for (const missing of [undefined, ""]) {
+      expect(check(probe(missing), "claude-login")).toMatchObject({ status: "warn", message: "Claude Code is signed out." });
+    }
+  });
+});
+
+// Protects: each doctor acceptance test documents its purpose and regression.
+// Fails if an AC1-AC9 test has no preceding Protects/Fails if comment.
+test("F5 doctor acceptance tests document their protected behavior", () => {
+  const source = readFileSync(import.meta.path, "utf8");
+  const covered = [...source.matchAll(/^  \/\/ Protects: .+\n  \/\/ Fails if .+(?:\n  \/\/ .+)*\n  test\("AC([1-9]) /gm)].map((match) => match[1]);
+  expect(covered).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
+});
+
+// Protects: both command lists identify doctor consistently.
+// Fails if AGENTS omits doctor or the README repeats the shared JSON flag.
+test("F7 agent and README command lists include doctor consistently", () => {
+  const root = join(import.meta.dir, "../..");
+  const agentCommands = readFileSync(join(root, "AGENTS.md"), "utf8").split("\n").find((line) => line.startsWith("- `./src/cli.ts <command>`"));
+  const readme = readFileSync(join(root, "README.md"), "utf8");
+  const commands = readme.split("## Commands\n")[1]?.split("```")[1]?.split("\n");
+  expect(agentCommands).toContain("`doctor`");
+  expect(commands?.filter((line) => line.startsWith("demerzel doctor"))).toEqual(["demerzel doctor"]);
 });
