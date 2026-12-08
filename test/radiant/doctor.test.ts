@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import pkg from "../../package.json" with { type: "json" };
 import type { DoctorCheck, DoctorEnvelope } from "../../src/cli/doctor.ts";
@@ -49,8 +49,8 @@ describe("doctor", () => {
     gitIn(checkout, "commit", "-qm", "fixture change");
     return gitIn(checkout, "rev-parse", "HEAD");
   };
-  const config = (root: string) => writeConfig(sb, {
-    schema: 1, herdr: { session: "doctor-test", workspace_labels: { [sb.repo]: LABEL } }, radiant: { root },
+  const config = (root: string, label = LABEL) => writeConfig(sb, {
+    schema: 1, herdr: { session: "doctor-test", workspace_labels: { [sb.repo]: label } }, radiant: { root },
   });
   const cloneRadiant = (): string => {
     const checkout = join(sb.root, "radiant");
@@ -191,6 +191,37 @@ ${body}
     verify(sb.root, "~/project", `Project workspace label "${LABEL}"`, "Rename");
     verify(sb.repo.slice(0, -1), "project", `Project workspace label "${LABEL}"`, "Rename");
     verify(undefined, "project", `Project workspace label "${LABEL}"`, "Rename");
+  });
+
+  // Protects: HOME=/ uses only the checkout directory name in both outputs.
+  // Fails if the root is treated as an ordinary home prefix.
+  test("workspace checkout reference uses the directory name with HOME at root", () => {
+    const env = { ...fake.env, HOME: "/", BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0", CLAUDE_CONFIG_DIR: home, CODEX_HOME: home };
+    fake.script({ extraWorkspaces: [] });
+    for (const args of [[], ["--json"]]) {
+      const result = run([CLI, "doctor", ...args], env, sb.repo);
+      expect(result.code).toBe(1);
+      expect(result.stdout).toContain("for project ");
+      expect(result.stdout).toContain("map project in herdr.workspace_labels");
+      expect(result.stdout).not.toContain(sb.repo);
+    }
+  });
+
+  // Protects: configured labels are rendered verbatim in both failure cases.
+  // Fails if checkout redaction also rewrites the label or its escaped text.
+  test("workspace checkout reference leaves checkout-shaped labels intact", () => {
+    const env = { ...fake.env, HOME: sb.root };
+    for (const label of [`${sb.repo}-ws`, `${sb.repo}-"ws`, sb.repo]) {
+      config(radiant, label);
+      fake.script({ extraWorkspaces: [] });
+      const missing = check(report(run([CLI, "doctor", "--json"], env, sb.repo)), "workspace");
+      expect(missing.status).toBe("fail");
+      expect(missing.message).toBe(`No project workspace labeled ${JSON.stringify(label)} for ~/project (source: herdr.workspace_labels for ~/project).`);
+      fake.script({ extraWorkspaces: [{ workspace_id: "w2", label }, { workspace_id: "w3", label }] });
+      const ambiguous = check(report(run([CLI, "doctor", "--json"], env, sb.repo)), "workspace");
+      expect(ambiguous.status).toBe("fail");
+      expect(ambiguous.message).toBe(`Project workspace label ${JSON.stringify(label)} for ~/project matches: w2, w3.`);
+    }
   });
 
   // Protects: positive and negative prerequisites and trust for the main checkout.
@@ -396,10 +427,11 @@ ${body}
       `if [ "$USER" = "doctor-fixture-user" ]; then
   printf '%s\\n' '{"loggedIn":true}'
 else
+  [ -z "\${USER+x}" ] || exit 64
   printf '%s\\n' '{"loggedIn":false}'
   exit 1
 fi`,
-      `[ -z "$USER" ] || exit 64; printf '%s\\n' 'Logged in using ChatGPT' >&2`,
+      `[ -z "\${USER+x}" ] || exit 64; printf '%s\\n' 'Logged in using ChatGPT' >&2`,
     );
     const probe = (USER: string | undefined) => report(run([CLI, "doctor", "--json"], { ...fake.env, USER }, sb.repo));
     const signedIn = probe("doctor-fixture-user");
@@ -410,12 +442,41 @@ fi`,
     }
   });
 
+  // Protects: Python version lookup ignores consumer-local relative PATH entries.
+  // Fails if the version probe selects the executable from the consumer cwd.
+  test("python3 version lookup ignores a relative consumer PATH entry", () => {
+    // This fixture runs only the version probe. Radiant validators use their own lookup.
+    writeConfig(sb, { schema: 1 });
+    const python = join(bin, "python3");
+    unlinkSync(python);
+    writeFileSync(python, "#!/bin/sh\nprintf '%s\\n' 'Python 3.10.0'\n", { mode: 0o755 });
+    const shadow = join(sb.repo, "project-bin");
+    mkdirSync(shadow);
+    const marker = join(sb.root, "shadow-called");
+    writeFileSync(join(shadow, "python3"), `#!/bin/sh
+printf '%s\\n' 'called' > ${JSON.stringify(marker)}
+printf '%s\\n' 'Python 3.8.0'
+`, { mode: 0o755 });
+    const env = { ...fake.env, PATH: `project-bin:${fake.env["PATH"]}` };
+    const item = check(report(run([CLI, "doctor", "--json"], env, sb.repo)), "python3");
+    expect(item.status).toBe("ok");
+    expect(item.message).toContain("Python 3.10.0");
+    expect(existsSync(marker)).toBe(false);
+  });
+
   // Protects: a bounded Python probe classifies only a successful, parsed version.
   // Fails if presence alone is accepted or version components are compared as text.
   test.each([
     ["Python 3.8.19", "stdout", 0, "fail"],
     ["Python 3.9.0", "stdout", 0, "ok"],
     ["Python 3.10.0", "stderr", 0, "ok"],
+    ["Python 3.13.0rc1", "stdout", 0, "ok"],
+    ["Python 3.8.0rc1", "stdout", 0, "fail"],
+    ["Python 3.9.0rc1", "stdout", 0, "fail"],
+    ["Python 3.9.1b2", "stdout", 0, "ok"],
+    ["Python 3.10.0a1", "stdout", 0, "ok"],
+    ["Python 3.12.3+", "stdout", 0, "ok"],
+    ["Python 2.7.18", "stderr", 0, "fail"],
     ["unrecognized version", "stdout", 0, "unknown"],
     ["Python 3.10.0", "stdout", 1, "unknown"],
   ] as const)("python3 version check handles %s on %s with exit %i", (output, stream, exit, expected) => {

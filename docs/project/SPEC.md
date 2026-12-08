@@ -1055,14 +1055,17 @@ check and 0 otherwise. Invalid arguments use the `usage-invalid` refusal
 with exit 2 and an empty `checks` list.
 
 - Verify the running Bun version and look for Bun, Git, python3 and
-  Demerzel on PATH. Python 3.9 or newer passes. An older version or
-  absent executable fails. An unconfirmed version reports unknown.
+  Demerzel on PATH. Python 3.9.0 or newer passes. Pre-releases sort
+  before their final release. An older version or absent executable
+  fails. An unconfirmed version reports unknown.
   An invalid user configuration fails the corresponding diagnostic checks.
 - Use the configured herdr session and the existing probe and snapshot.
   Resolve the workspace label for the main checkout with the ordinary
   lookup. A missing workspace and an ambiguous label have separate fixes.
   Doctor displays the checkout relative to HOME as `~` or `~/...`, or
-  uses the checkout directory name when it is outside HOME or HOME is unset.
+  uses the checkout directory name when it is outside HOME, HOME is
+  unset, or HOME resolves to `/`. Configured workspace labels are displayed
+  as configured.
 - Check Claude Code and Codex login and trust for the real main checkout,
   including when invoked from a linked worktree. Missing or unrecognized
   evidence warns. agy login and trust need human confirmation. The shim
@@ -1169,8 +1172,8 @@ Recusas que esta Spec acrescenta, todas sem efeito:
   project lock and writes no file, registry entry or herdr state.
 - The existing Python process boundary in `src/radiant/python.ts` also
   permits the fixed `python3 --version` query. It resolves python3 on the
-  caller's PATH and runs from `/` with no shell, a timeout, bounded output
-  and `PYTHONDONTWRITEBYTECODE=1`. Doctor returns only the parsed numeric
+  caller's PATH from `/` and runs there with no shell, a timeout, bounded
+  output and `PYTHONDONTWRITEBYTECODE=1`. Doctor returns only the parsed numeric
   version or a check status.
 - The process boundary permits `src/cli/doctor-login.ts` to run only the
   fixed `claude auth status --json` and `codex login status` argv, with

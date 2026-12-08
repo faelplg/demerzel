@@ -34,8 +34,9 @@ describe("module boundaries", () => {
   // Protects: `src/herdr/run.ts` is the single place that runs the herdr
   // executable (finding S4 of the sixth verification); Git runs only from
   // `src/core/git.ts`; by the owner's amendment to TC-0003, python3 runs
-  // only from `src/radiant/python.ts`, for the Radiant validators; and, by
-  // Spec 2.6 (TC-0004), the project's preparation commands run only from
+  // only from `src/radiant/python.ts`, for the Radiant validators and the
+  // fixed `python3 --version` doctor query (Spec 6). Under Spec 2.6
+  // (TC-0004), the project's preparation commands run only from
   // `src/core/prepare.ts`. Spec 6 permits `src/cli/doctor-login.ts` only
   // for the two fixed Claude Code and Codex login status commands.
   // Fails if any other file of src/ spawns a process.

@@ -135,8 +135,10 @@ another resume; uncertain delivery requires human inspection.
 UC-DMZ-07 covers `doctor` in [Spec 0.23](../project/SPEC.md) for
 [faelplg/demerzel#79](https://github.com/faelplg/demerzel/issues/79).
 The CLI checks local prerequisites, probes the configured herdr session and
-resolves the workspace label from its snapshot. The Radiant integration
-reuses the pin gate and compares commits through Git on a revision mismatch.
+resolves the workspace label from its snapshot. Doctor queries
+`python3 --version` from `/` through `src/radiant/python.ts`. The Radiant
+integration reuses the pin gate and compares commits through Git on a
+revision mismatch.
 The CLI reads the two harnesses' login status and main checkout trust and
 reports the resulting states. It never opens a task, takes a project lock
 or writes to the registry.

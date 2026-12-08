@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { basename, isAbsolute, join, relative } from "node:path";
+import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import type { Envelope } from "../core/index.ts";
 import { loadConfig } from "../core/config.ts";
 import type { Env } from "../core/env.ts";
@@ -62,20 +62,22 @@ function harnessChecks(env: Env, mainCheckout: string | undefined): DoctorCheck[
 }
 
 function checkoutReference(checkout: string, home: string | undefined): string {
-  if (!home || !isAbsolute(home)) return basename(checkout);
+  const name = basename(checkout) || "/";
+  if (!home || !isAbsolute(home) || resolve(home) === "/") return name;
   const fromHome = relative(home, checkout);
   if (fromHome === "") return "~";
-  if (fromHome === ".." || fromHome.startsWith("../") || isAbsolute(fromHome)) return basename(checkout);
+  if (fromHome === ".." || fromHome.startsWith("../") || isAbsolute(fromHome)) return name;
   return `~/${fromHome}`;
 }
 
-function checkPython(cwd: string, env: Env): DoctorCheck {
-  const version = pythonVersion(cwd, env);
+function checkPython(env: Env): DoctorCheck {
+  const version = pythonVersion(env);
   const id = "python3";
   const fix = "Install Python 3.9 or newer and add python3 to PATH.";
   if (version.kind === "missing") return { id, status: "fail", message: "python3 is missing from PATH.", fix };
   if (version.kind !== "version") return { id, status: "unknown", message: "Could not confirm the python3 version.", fix: null };
-  if (version.major < 3 || (version.major === 3 && version.minor < 9)) {
+  const beforeMinimumMinor = version.minor < 9 || (version.minor === 9 && version.patch === 0 && version.prerelease);
+  if (version.major < 3 || (version.major === 3 && beforeMinimumMinor)) {
     return { id, status: "fail", message: `${version.display} is below the required version.`, fix };
   }
   return { id, status: "ok", message: `${version.display} is on PATH.`, fix: null };
@@ -106,18 +108,28 @@ async function herdrChecks(block: Record<string, unknown> | null, env: Env, chec
     fix: "Ensure git is on PATH and run demerzel doctor from the consumer repository.",
   }];
   try {
-    const workspace = backend.resolveWorkspace(checkout, await backend.snapshot());
+    const snapshot = await backend.snapshot();
+    const workspace = backend.resolveWorkspace(checkout, snapshot);
     if (workspace.ok) return [ready, {
       id: "workspace", status: "ok", message: `Found one workspace labeled ${JSON.stringify(workspace.workspace.label)}.`, fix: null,
     }];
     const shown = checkoutReference(checkout, env["HOME"]);
-    const fix = workspace.code === "project-workspace-ambiguous"
-      ? `Rename or close the extra workspaces, or map ${checkout} to a unique label in herdr.workspace_labels.`
-      : workspace.next;
+    const labels = config.config.workspace_labels;
+    const override = labels !== undefined && Object.hasOwn(labels, checkout) ? labels[checkout] : undefined;
+    const label = override ?? basename(checkout);
+    if (workspace.code === "project-workspace-missing") {
+      const source = override === undefined ? "main checkout directory name" : `herdr.workspace_labels for ${shown}`;
+      return [ready, {
+        id: "workspace", status: "fail",
+        message: `No project workspace labeled ${JSON.stringify(label)} for ${shown} (source: ${source}).`,
+        fix: `Create a herdr workspace with that label in the configured session, or map ${shown} in herdr.workspace_labels.`,
+      }];
+    }
+    const matches = snapshot.workspaces.filter((w) => w.label === label).map((w) => w.id).join(", ");
     return [ready, {
       id: "workspace", status: "fail",
-      message: workspace.message.replaceAll(checkout, () => shown),
-      fix: fix.replaceAll(checkout, () => shown),
+      message: `Project workspace label ${JSON.stringify(label)} for ${shown} matches: ${matches}.`,
+      fix: `Rename or close the extra workspaces, or map ${shown} to a unique label in herdr.workspace_labels.`,
     }];
   } catch {
     return [ready, {
@@ -141,7 +153,7 @@ export async function doctor(cwd: string, inputEnv: Env): Promise<{ code: 0 | 1;
       ? { id: "bun", status: "ok", message: `Bun ${Bun.version} is running this command and bun is on PATH.`, fix: null }
       : { id: "bun", status: "fail", message: `Bun ${Bun.version} is below the required version.`, fix: bunFix },
     executable("git", "Install git and add it to PATH."),
-    checkPython(cwd, env),
+    checkPython(env),
   ];
   let project: ReturnType<typeof resolveProject> = null;
   if (checks[1]?.status === "ok") {

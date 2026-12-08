@@ -28,10 +28,10 @@ export function runPython(script: string, args: readonly string[], options: { en
 
 type PythonVersion =
   | { kind: "missing" | "unknown" }
-  | { kind: "version"; display: string; major: number; minor: number };
+  | { kind: "version"; display: string; major: number; minor: number; patch: number; prerelease: boolean };
 
-export function pythonVersion(cwd: string, env: Env): PythonVersion {
-  const executable = Bun.which("python3", { PATH: env["PATH"] ?? "", cwd });
+export function pythonVersion(env: Env): PythonVersion {
+  const executable = Bun.which("python3", { PATH: env["PATH"] ?? "", cwd: "/" });
   if (executable === null) return { kind: "missing" };
   try {
     const result = Bun.spawnSync([executable, "--version"], {
@@ -46,11 +46,14 @@ export function pythonVersion(cwd: string, env: Env): PythonVersion {
     });
     if (result.exitCode === 0 && result.signalCode == null && !result.exitedDueToTimeout && !result.exitedDueToMaxBuffer) {
       for (const stream of [result.stdout, result.stderr]) {
-        const match = /^Python (\d+)\.(\d+)\.\d+$/.exec(stream.toString().trim());
+        const match = /^Python (\d+)\.(\d+)\.(\d+)((?:a|b|rc)\d+)?\+?$/.exec(stream.toString().trim());
         if (match !== null) {
           const major = Number(match[1]);
           const minor = Number(match[2]);
-          if (Number.isSafeInteger(major) && Number.isSafeInteger(minor)) return { kind: "version", display: match[0], major, minor };
+          const patch = Number(match[3]);
+          if ([major, minor, patch].every(Number.isSafeInteger)) {
+            return { kind: "version", display: match[0], major, minor, patch, prerelease: match[4] !== undefined };
+          }
         }
       }
     }
