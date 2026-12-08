@@ -22,7 +22,7 @@ export function runPython(script: string, args: readonly string[], options: { en
   } catch (error) {
     return { kind: "missing", detail: error instanceof Error ? error.message : String(error) };
   }
-  if (proc.exitCode === null) return { kind: "signaled", signal: proc.signalCode ?? "desconhecido" };
+  if (proc.exitCode === null) return { kind: "signaled", signal: proc.signalCode ?? "unknown" };
   return { kind: "exited", code: proc.exitCode, stdout: proc.stdout.toString(), stderr: proc.stderr.toString() };
 }
 

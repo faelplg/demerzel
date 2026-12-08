@@ -31,7 +31,7 @@ export function prepareDispatch(request: DispatchRequest, ctx: { cwd: string; en
 
   // Spec 3, item 1: the root of the caller checkout.
   const top = git(ctx.cwd, ["rev-parse", "--show-toplevel"], env);
-  if (top.code !== 0) return stop({ code: "not-a-project", message: `${ctx.cwd} não está num repositório Git`, next: "Rode o comando dentro do checkout do projeto." });
+  if (top.code !== 0) return stop({ code: "not-a-project", message: `${ctx.cwd} is not in a Git repository`, next: "Run the command inside the project checkout." });
   const project = top.stdout;
 
   // Spec 2.4, the radiant block.
@@ -44,7 +44,7 @@ export function prepareDispatch(request: DispatchRequest, ctx: { cwd: string; en
 
   // The unit ID carries the contract prefix (Spec 3, item 4).
   const id = UNIT_ID.exec(request.unitId);
-  if (id === null) return stop({ code: "unit-not-found", message: `${request.unitId} não é um ID de unidade no formato TC-NNNN.N`, next: "Passe o ID de uma unidade do bloco radiant-units." });
+  if (id === null) return stop({ code: "unit-not-found", message: `${request.unitId} is not a unit ID in TC-NNNN.N format`, next: "Pass the ID of a unit from the radiant-units block." });
   const prefix = id[1] ?? "";
 
   // Spec 3, item 2: the pin gate, on the caller checkout.
@@ -59,7 +59,7 @@ export function prepareDispatch(request: DispatchRequest, ctx: { cwd: string; en
     baseRef = branch.code === 0 ? branch.stdout : null;
   }
   const resolved = git(project, ["rev-parse", "--verify", "--quiet", `${baseRef ?? "HEAD"}^{commit}`], env);
-  if (resolved.code !== 0) return stop({ code: "task-invalid", message: `base não resolve para um commit: ${baseRef ?? "HEAD"}`, next: "Passe uma base que resolva para um commit." });
+  if (resolved.code !== 0) return stop({ code: "task-invalid", message: `base does not resolve to a commit: ${baseRef ?? "HEAD"}`, next: "Pass a base that resolves to a commit." });
   const commit = resolved.stdout;
   baseRef ??= commit;
 
@@ -70,9 +70,9 @@ export function prepareDispatch(request: DispatchRequest, ctx: { cwd: string; en
 
   // Spec 3, item 4: exactly one TC-NNNN-*.md in `contracts` of the base map,
   // read from the base commit, never from the working tree.
-  const notFound = (why: string): Prepared => stop({ code: "contract-not-found", message: why, next: "Confira o diretório contracts e o contrato no commit base." });
+  const notFound = (why: string): Prepared => stop({ code: "contract-not-found", message: why, next: "Check the contracts directory and the contract at the base commit." });
   const dir = projectPath(baseMap["contracts"]);
-  if (dir === null) return notFound(`o .radiant.json do commit base ${commit} não tem contracts como path relativo dentro do repositório`);
+  if (dir === null) return notFound(`.radiant.json at base commit ${commit} does not have contracts as a relative path inside the repository`);
   const listed = git(project, ["ls-tree", "-z", "--full-tree", commit, "--", dir === "" ? "." : `${dir}/`], env);
   // The literal glob TC-NNNN-*.md, whose `*` also matches nothing.
   const pattern = new RegExp(`^${prefix}-.*\\.md$`);
@@ -81,21 +81,21 @@ export function prepareDispatch(request: DispatchRequest, ctx: { cwd: string; en
     const name = path?.split("/").at(-1) ?? "";
     return meta?.split(" ")[1] === "blob" && path !== undefined && pattern.test(name) ? [path] : [];
   });
-  if (matches.length !== 1) return notFound(`${matches.length === 0 ? "nenhum" : `${matches.length}`} ${prefix}-*.md em ${dir === "" ? "." : dir} no commit base ${commit}; precisa haver exatamente um`);
+  if (matches.length !== 1) return notFound(`${matches.length === 0 ? "no" : `${matches.length}`} ${prefix}-*.md in ${dir === "" ? "." : dir} at base commit ${commit}; there must be exactly one`);
   const contract = matches[0] ?? "";
   const text = git(project, ["show", `${commit}:${contract}`], env);
-  if (text.code !== 0) return notFound(`${contract} não pôde ser lido do commit base ${commit}`);
+  if (text.code !== 0) return notFound(`${contract} could not be read from base commit ${commit}`);
 
   // Spec 3, item 5: units and rules, from the Radiant checkout.
   const units = checkUnits(root, project, { text: `${text.stdout}\n`, path: contract, commit }, env);
   if (!units.ok) return stop(units.failure);
   const unit = units.units.find((u) => u.id === request.unitId);
-  if (unit === undefined) return stop({ code: "unit-not-found", message: `${request.unitId} não está no bloco radiant-units de ${contract} no commit base ${commit}`, next: "Confira o ID da unidade no contrato do commit base." });
+  if (unit === undefined) return stop({ code: "unit-not-found", message: `${request.unitId} is not in the radiant-units block of ${contract} at base commit ${commit}`, next: "Check the unit ID in the contract at the base commit." });
   const rules = checkRouting(root, project, env);
   if (!rules.ok) return stop(rules.failure);
   const ruleId = request.rule ?? "default";
   const rule = request.rule === null ? { id: "default", use: rules.rules.default, approval: null } : rules.rules.rules.find((r) => r.id === request.rule);
-  if (rule === undefined) return stop({ code: "routing-invalid", message: `o routing.json não tem a regra ${ruleId}`, next: "Escolha uma regra que existe no routing.json, ou despache sem --rule para usar default." });
+  if (rule === undefined) return stop({ code: "routing-invalid", message: `routing.json has no rule ${ruleId}`, next: "Choose a rule that exists in routing.json, or dispatch without --rule to use default." });
 
   // Spec 3, item 6.
   const catalog = readCatalog(root, rule.use.map((c) => c.harness));
@@ -111,21 +111,21 @@ export function prepareDispatch(request: DispatchRequest, ctx: { cwd: string; en
   if (!chosen.ok) {
     return stop({
       code: "no-viable-candidate",
-      message: `nenhum candidato viável na regra ${ruleId} para ${unit.id}: ${chosen.reasons.join("; ")}`,
-      next: chosen.hold ? "HOLD: só faltou capacidade; o Demerzel não rebaixa. Decida a capacidade ou a regra." : "Escolha outra regra ou ajuste os candidatos do routing.json.",
+      message: `no viable candidate in rule ${ruleId} for ${unit.id}: ${chosen.reasons.join("; ")}`,
+      next: chosen.hold ? "HOLD: only the capability was insufficient; Demerzel does not downgrade. Decide the capability or rule." : "Choose another rule or adjust the candidates in routing.json.",
       hold: chosen.hold,
     });
   }
 
   if (rule.approval === "human" && !request.humanApproved) {
-    return stop({ code: "approval-required", message: `a regra ${ruleId} pede aprovação humana`, next: "Com a decisão do humano, despache de novo com --human-approved." });
+    return stop({ code: "approval-required", message: `rule ${ruleId} requires human approval`, next: "Once a human has approved, dispatch again with --human-approved." });
   }
 
   // Spec 3, item 7: the return must be ignored by Git in the caller checkout.
   const returnPath = `.radiant/reports/${unit.id}.md`;
   const ignored = git(project, ["check-ignore", "--quiet", "--", returnPath], env);
   if (ignored.code !== 0) {
-    return stop({ code: "reports-not-ignored", message: `${returnPath} não é ignorado pelo Git em ${project}${ignored.code === 1 ? "" : `: ${ignored.stderr}`}`, next: "Ignore .radiant/ no .gitignore do projeto." });
+    return stop({ code: "reports-not-ignored", message: `${returnPath} is not ignored by Git in ${project}${ignored.code === 1 ? "" : `: ${ignored.stderr}`}`, next: "Ignore .radiant/ in the project's .gitignore." });
   }
 
   // Spec 3, items 8 and 9, and 2.1.

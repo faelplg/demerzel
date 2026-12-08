@@ -275,6 +275,7 @@ ${body}
     fake.script({ running: false });
     scripts("exit 1", "exit 1");
     const result = report();
+    expect(Object.keys(result).sort()).toEqual(["checks", "command", "ok", "refusal", "tasks"]);
     expect(result).toMatchObject({ ok: true, command: "doctor", tasks: [], refusal: null });
     expect(result.checks).toHaveLength(14);
     expect(new Set(result.checks.map((item) => item.id)).size).toBe(result.checks.length);

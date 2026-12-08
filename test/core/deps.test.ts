@@ -36,11 +36,11 @@ describe("dependencies (Spec 5)", () => {
   test.each(["absent", "uncollected", "unmerged"])("preserves the dependency-pending diagnostic: %s", async (condition) => {
     if (condition !== "absent") await dependency({ collect: condition === "unmerged", close: true, merge: false });
     const base = git(sb.repo, ["rev-parse", "HEAD"], sb.env).stdout;
-    const reason = condition === "absent" ? "não há tarefa com esse ID no registro"
-      : condition === "uncollected" ? "ela precisa estar fechada depois de coletada"
-      : `o branch radiant/${DEP} não está na base ${base}`;
+    const reason = condition === "absent" ? "no task with that ID is in the registry"
+      : condition === "uncollected" ? "it must be closed after being collected"
+      : `branch radiant/${DEP} is not in base ${base}`;
     expect((await next()).envelope.refusal).toEqual({ code: "dependency-pending", hold: false,
-      message: `a dependência ${DEP} não terminou: ${reason}`, next: "Espere a dependência ser coletada, fechada e entrar na base." });
+      message: `dependency ${DEP} has not finished: ${reason}`, next: "Wait for the dependency to be collected, closed and included in the base." });
   });
 
   // Protects: a dependency finished only when closed after collected and its

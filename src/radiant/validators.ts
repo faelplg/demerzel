@@ -41,13 +41,13 @@ function lines(text: string): string[] {
 // line the validator printed; it is false whenever the output could repeat
 // the contract (Spec 6).
 function describe(run: PythonRun, what: string, quote: boolean): string {
-  if (run.kind === "missing") return `${what}: python3 não pôde ser executado: ${run.detail}`;
-  if (run.kind === "signaled") return `${what}: terminou pelo sinal ${run.signal}`;
+  if (run.kind === "missing") return `${what}: could not run python3: ${run.detail}`;
+  if (run.kind === "signaled") return `${what}: terminated by signal ${run.signal}`;
   const said = quote ? (lines(run.stderr)[0] ?? lines(run.stdout)[0]) : undefined;
-  return `${what}: saiu com ${run.code} fora do protocolo${said === undefined ? "" : `: ${said.slice(0, 300)}`}`;
+  return `${what}: exited with ${run.code} outside the protocol${said === undefined ? "" : `: ${said.slice(0, 300)}`}`;
 }
 
-const FIX_RADIANT = "Confira o python3 3.9 ou acima no PATH e o checkout Radiant em radiant.root, no pin do projeto.";
+const FIX_RADIANT = "Check that python3 3.9 or later is on PATH and the Radiant checkout at radiant.root is at the project's pin.";
 
 function failed(message: string): Failure {
   return { code: "validator-failed", message, next: FIX_RADIANT };
@@ -72,7 +72,7 @@ export function checkProject(root: string, project: string, env: Env): { ok: tru
   if (run.kind === "exited" && run.code === 1) {
     const hold = lines(run.stderr).find((line) => line.startsWith("HOLD:"));
     if (hold !== undefined) {
-      return { ok: false, revisionMismatch: hold === REVISION_MISMATCH, failure: { code: "pin-mismatch", message: `o gate de pin do Radiant não passou: ${hold}`, next: "Ponha o projeto e o checkout Radiant da máquina no mesmo pin, limpo, e despache de novo." } };
+      return { ok: false, revisionMismatch: hold === REVISION_MISMATCH, failure: { code: "pin-mismatch", message: `the Radiant pin gate failed: ${hold}`, next: "Align the project pin with a clean Radiant checkout at the same revision and dispatch again." } };
     }
   }
   return { ok: false, failure: failed(describe(run, what, true)) };
@@ -130,13 +130,13 @@ export function checkUnits(root: string, project: string, contract: { text: stri
   if (run.kind === "exited" && run.code === 0) {
     const units = readUnits(parseJson(run.stdout));
     if (units !== null) return { ok: true, units };
-    return { ok: false, failure: failed(`${what}: saiu com 0 e um JSON fora do formato {"units": [...]}`) };
+    return { ok: false, failure: failed(`${what}: exited with 0 and JSON outside the {"units": [...]} format`) };
   }
   if (run.kind === "exited" && run.code === 1) {
     const errors = errorsOf(run.stdout);
     if (errors !== null) {
       const shown = `git -C ${project} show ${contract.commit}:${contract.path} | python3 ${script(root, "check_dispatch.py")} units -`;
-      return { ok: false, failure: { code: "units-invalid", message: `o bloco radiant-units de ${contract.path} no commit ${contract.commit} tem ${errors.length} erro(s)`, next: `Veja os erros com: ${shown}` } };
+      return { ok: false, failure: { code: "units-invalid", message: `the radiant-units block in ${contract.path} at commit ${contract.commit} has ${errors.length} error(s)`, next: `See the errors with: ${shown}` } };
     }
   }
   return { ok: false, failure: failed(describe(run, what, false)) };
@@ -179,16 +179,16 @@ export function checkRouting(root: string, project: string, env: Env): { ok: tru
   if (run.kind === "exited" && run.code === 0) {
     const rules = readRules(parseJson(run.stdout));
     if (rules !== null) return { ok: true, rules };
-    return { ok: false, failure: failed(`${what}: saiu com 0 e um JSON fora do formato das regras`) };
+    return { ok: false, failure: failed(`${what}: exited with 0 and JSON outside the rules format`) };
   }
   if (run.kind === "exited" && run.code === 1) {
     const errors = errorsOf(run.stdout);
     if (errors !== null) {
       const listed = errors.join("; ");
       if (errors.some((error) => error.includes(NO_ADAPTER))) {
-        return { ok: false, failure: { code: "harness-without-adapter", message: `o routing.json tem candidato sem adapter Radiant: ${listed}`, next: "Use só harnesses com adapter no checkout Radiant, ou crie o adapter no Radiant." } };
+        return { ok: false, failure: { code: "harness-without-adapter", message: `routing.json has a candidate without a Radiant adapter: ${listed}`, next: "Use only harnesses with an adapter in the Radiant checkout, or create the adapter in Radiant." } };
       }
-      return { ok: false, failure: { code: "routing-invalid", message: `o routing.json não passou no Radiant: ${listed}`, next: "Corrija $XDG_CONFIG_HOME/radiant/routing.json e despache de novo." } };
+      return { ok: false, failure: { code: "routing-invalid", message: `routing.json failed Radiant validation: ${listed}`, next: "Fix $XDG_CONFIG_HOME/radiant/routing.json and dispatch again." } };
     }
   }
   return { ok: false, failure: failed(describe(run, what, true)) };

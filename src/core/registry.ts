@@ -82,7 +82,7 @@ export class Registry {
       let offset = 0;
       while (offset < data.length) {
         const written = writeSync(fd, data, offset, data.length - offset);
-        if (written <= 0) throw new Error(`gravação incompleta de ${tmp}`);
+        if (written <= 0) throw new Error(`incomplete write of ${tmp}`);
         offset += written;
       }
       fsyncSync(fd);

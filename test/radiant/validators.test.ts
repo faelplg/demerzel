@@ -40,7 +40,7 @@ const cases: Array<[string, PythonMode, string, string]> = [
   ["routing exits 1 with invalid JSON", "exit1-garbage", "check_dispatch.py routing", "check_dispatch.py routing"],
 ];
 
-describe("validator-failed (I7)", () => {
+describe("AC3 English validator-failed refusals (I7)", () => {
   for (const [name, mode, target, named] of cases) {
     // Protects: an outcome outside the protocol never passes and never
     // becomes a domain refusal: it is validator-failed, naming the
@@ -55,25 +55,30 @@ describe("validator-failed (I7)", () => {
       const r = await attempt(sb, be, {}, { env: py.env });
       expect(r.code).toBe(2);
       expect(r.envelope.refusal?.code).toBe("validator-failed");
-      expect(r.envelope.refusal?.message).toContain(named);
+      expect(r.envelope.refusal?.message).toStartWith(named);
+      const summary = mode === "signal" ? "terminated by signal"
+        : mode === "garbage" && named.startsWith("check_dispatch") ? "exited with 0 and JSON outside"
+        : "outside the protocol";
+      expect(r.envelope.refusal?.message).toContain(summary);
+      expect(r.envelope.refusal?.next).toBe("Check that python3 3.9 or later is on PATH and the Radiant checkout at radiant.root is at the project's pin.");
       expect(JSON.stringify(r.envelope)).not.toContain("MARCADOR-VALIDADOR-4e1d");
       expect(effects(sb, be)).toEqual(was);
       if (mode === "signal") expect(r.envelope.refusal?.message).toContain("SIGTERM");
       // The units output could repeat the contract, so nothing it printed
       // is quoted.
-      if (target === "check_dispatch.py units") expect(r.envelope.refusal?.message).not.toContain("falha injetada");
+      if (target === "check_dispatch.py units") expect(r.envelope.refusal?.message).not.toContain("injected failure");
     });
   }
 
   // Protects: a missing python3 is validator-failed before any effect.
   // Fails if it throws or reads as a pin mismatch.
-  test("python3 missing from PATH", async () => {
+  test("AC3 python3 missing from PATH", async () => {
     ready(sb, root);
     const be = backend(sb);
     const r = await attempt(sb, be, {}, { env: withoutPython(sb) });
     expect(r.code).toBe(2);
     expect(r.envelope.refusal?.code).toBe("validator-failed");
-    expect(r.envelope.refusal?.message).toContain("python3 não pôde ser executado");
+    expect(r.envelope.refusal?.message).toContain("could not run python3");
     expect(be.effectCalls()).toEqual([]);
   });
 });

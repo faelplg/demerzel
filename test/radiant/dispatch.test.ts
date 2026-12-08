@@ -73,7 +73,7 @@ describe("a dispatched unit (I3, I8, I11, readback)", () => {
     expect(t.task.writes).toEqual(["src/TC-0042.1/"]);
     expect(t.task.dependsOn).toEqual([]);
     expect(t.flags.human_approved).toBe(false);
-    expect(t.request_text).toContain("Demerzel: tarefa TC-0042.1.");
+    expect(t.request_text).toContain("Demerzel: task TC-0042.1.");
     expect(t.request_text).toContain(`- radiant-revision: ${PIN}`);
     expect(t.request_text).toContain(`- contract: ${CONTRACT}`);
   });
@@ -210,7 +210,7 @@ describe("depends_on and writes reach the core (I12)", () => {
     const r = await attempt(sb, be, { unitId: "TC-0043.1" });
     expect(r.code).toBe(2);
     expect(r.envelope.refusal?.code).toBe("writes-overlap");
-    expect(r.envelope.refusal?.message).toContain("src/a.ts se sobrepõe a src/");
+    expect(r.envelope.refusal?.message).toContain("src/a.ts overlaps src/");
   });
 });
 

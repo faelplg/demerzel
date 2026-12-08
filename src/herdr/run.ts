@@ -27,7 +27,7 @@ export class Herdr {
     try {
       proc = Bun.spawnSync(["herdr", ...this.args(args)], { env: { ...this.env }, stdout: "pipe", stderr: "pipe" });
     } catch (error) {
-      throw new BackendError(`herdr ${args.slice(0, 2).join(" ")}`, `herdr não pôde ser executado: ${error instanceof Error ? error.message : String(error)}`);
+      throw new BackendError(`herdr ${args.slice(0, 2).join(" ")}`, `could not run herdr: ${error instanceof Error ? error.message : String(error)}`);
     }
     return { exitCode: proc.exitCode, stdout: proc.stdout.toString().trim(), stderr: proc.stderr.toString().trim() };
   }
@@ -47,7 +47,7 @@ export class Herdr {
     } catch {
       // The raw body is never quoted: it could carry an argument of the call,
       // such as the request text.
-      throw new BackendError(command, `resposta que não é JSON (saída ${proc.exitCode ?? "?"}, ${body.length} caracteres)`);
+      throw new BackendError(command, `response is not JSON (exit ${proc.exitCode ?? "?"}, ${body.length} characters)`);
     }
     if (typeof data === "object" && data !== null) {
       const answer = data as Record<string, unknown>;
@@ -60,11 +60,11 @@ export class Herdr {
       if (typeof result === "object" && result !== null) {
         // herdr 0.9.0 exits 0 on success; a result with another exit code is
         // not a confirmation.
-        if (proc.exitCode !== 0) return { ok: false, code: "unexpected_exit", message: `resposta com result e saída ${proc.exitCode ?? "?"}` };
+        if (proc.exitCode !== 0) return { ok: false, code: "unexpected_exit", message: `response contains result with exit code ${proc.exitCode ?? "?"}` };
         return { ok: true, result: result as Record<string, unknown> };
       }
     }
-    throw new BackendError(command, "resposta JSON sem `result` nem `error`");
+    throw new BackendError(command, "JSON response has neither `result` nor `error`");
   }
 }
 

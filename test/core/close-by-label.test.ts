@@ -35,7 +35,7 @@ async function launchWithoutWorkspaceId(be: FakeBackend): Promise<void> {
 class CloseFails extends FakeBackend {
   failures = 1;
   override async closeTab(workspaceId: string): Promise<void> {
-    if (this.failures-- > 0) throw new BackendError("herdr tab close", "falha injetada");
+    if (this.failures-- > 0) throw new BackendError("herdr tab close", "injected failure");
     return super.closeTab(workspaceId);
   }
 }
@@ -90,7 +90,7 @@ describe("close finds a workspace whose ID was never recorded", () => {
     expect(record().lifecycle).toBe("launch-failed");
     expect(record().backend_ids.tab).toBe(lost);
     expect(record().history.slice(-2).map((h) => h.event)).toEqual(["tab-found", "close-failed"]);
-    expect(first.envelope.tasks[0]?.backend_error).toBe("herdr tab close: falha injetada");
+    expect(first.envelope.tasks[0]?.backend_error).toBe("herdr tab close: injected failure");
 
     const second = await close({ id: "TC-0099.1", discardWorktree: false }, context(sb, be));
     expect(second.code).toBe(0);

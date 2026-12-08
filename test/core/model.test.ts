@@ -80,10 +80,10 @@ describe("IDs and agent names (R8, R9)", () => {
     if (!parsed.ok) throw new Error(parsed.message);
     expect(buildRequest(parsed.task)).toBe(
       [
-        "Demerzel: tarefa TC-0099.1.",
-        "Papel: radiant-dev.",
-        "Leia os pointers abaixo e execute a tarefa no papel indicado.",
-        "Grave o retorno em .radiant/reports/TC-0099.1.md, relativo à raiz deste worktree.",
+        "Demerzel: task TC-0099.1.",
+        "Role: radiant-dev.",
+        "Read the pointers below and carry out the task in the indicated role.",
+        "Write the report to .radiant/reports/TC-0099.1.md, relative to the root of this worktree.",
         "Pointers:",
         "- contract: docs/contract.md",
         "",

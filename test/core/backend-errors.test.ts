@@ -24,7 +24,7 @@ class Flaky extends FakeBackend {
   private hit(method: Method): void {
     const n = (this.counts.get(method) ?? 0) + 1;
     this.counts.set(method, n);
-    if (this.failOn[method]?.includes(n)) throw new BackendError(`herdr ${method}`, `falha injetada na chamada ${n}`);
+    if (this.failOn[method]?.includes(n)) throw new BackendError(`herdr ${method}`, `injected failure on call ${n}`);
   }
   override async probe(): Promise<Probe> {
     this.hit("probe");
@@ -79,7 +79,7 @@ describe("backend failure before the first effect", () => {
       const outcome = await act();
       expect(outcome.code, name).toBe(2);
       expect(outcome.envelope.refusal?.code, name).toBe("backend-unavailable");
-      expect(outcome.envelope.refusal?.message, name).toContain("herdr snapshot: falha injetada na chamada 1");
+      expect(outcome.envelope.refusal?.message, name).toContain("herdr snapshot: injected failure on call 1");
       expect(sb.tasksSnapshot(), name).toEqual(before);
     }
   });
@@ -98,10 +98,10 @@ describe("backend failure before the first effect", () => {
   // is down, both reach the message. Fails if the detail is dropped.
   test("the probe's error and detail reach the refusal", async () => {
     const thrown = await status({ ids: [], all: false }, context(sb, new Flaky(sb, { probe: [1] })));
-    expect(thrown.envelope.refusal?.message).toContain("herdr probe: falha injetada na chamada 1");
-    const said = await status({ ids: [], all: false }, context(sb, new Flaky(sb, {}, {}, "servidor parado na sessão dz-test")));
+    expect(thrown.envelope.refusal?.message).toContain("herdr probe: injected failure on call 1");
+    const said = await status({ ids: [], all: false }, context(sb, new Flaky(sb, {}, {}, "server stopped in session dz-test")));
     expect(said.envelope.refusal?.code).toBe("backend-unavailable");
-    expect(said.envelope.refusal?.message).toContain("servidor parado na sessão dz-test");
+    expect(said.envelope.refusal?.message).toContain("server stopped in session dz-test");
   });
 
   // Protects: output 6, the probe's detail also reaches backend-version
@@ -126,7 +126,7 @@ describe("backend failure after the first effect", () => {
     const d = await dispatch({ task: task(), humanApproved: false }, context(sb, new Flaky(sb, { launch: [1] })));
     expect(d.code).toBe(1);
     expect(record().lifecycle).toBe("launch-failed");
-    expect(String(record().history.at(-1)?.detail?.["reason"])).toContain("herdr launch: falha injetada");
+    expect(String(record().history.at(-1)?.detail?.["reason"])).toContain("herdr launch: injected failure");
   });
 
   // Protects: a send that throws leaves request_sent unknown, keeps the
@@ -155,7 +155,7 @@ describe("backend failure after the first effect", () => {
     expect(record().lifecycle).toBe("launched");
     expect(record().request_sent).toBe(true);
     expect(d.envelope.tasks[0]?.agent).toBe("unknown");
-    expect(d.envelope.tasks[0]?.backend_error).toContain("herdr snapshot: falha injetada na chamada 2");
+    expect(d.envelope.tasks[0]?.backend_error).toContain("herdr snapshot: injected failure on call 2");
   });
 
   // Protects: a close whose backend call fails keeps the lifecycle, records

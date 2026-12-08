@@ -17,7 +17,7 @@ export function formatText(envelope: Envelope | UnitsEnvelope | DoctorEnvelope):
   if (envelope.refusal !== null) {
     const r = envelope.refusal;
     if (envelope.command === "doctor") return { stdout: "", stderr: `Refusal ${r.code}: ${r.message}\n${r.next}\n` };
-    return { stdout: "", stderr: `recusa ${r.code}${r.hold ? " (hold)" : ""}: ${r.message}\npróximo passo: ${r.next}\n` };
+    return { stdout: "", stderr: `Refusal ${r.code}${r.hold ? " (hold)" : ""}: ${r.message}\n${r.next}\n` };
   }
   if ("checks" in envelope) {
     const counts = { ok: 0, warn: 0, fail: 0, unknown: 0 };
@@ -38,10 +38,10 @@ export function formatText(envelope: Envelope | UnitsEnvelope | DoctorEnvelope):
     return { stdout: `${out.join("\n")}\n`, stderr: "" };
   }
   const out: string[] = [];
-  if (envelope.tasks.length === 0) out.push("nenhuma tarefa");
+  if (envelope.tasks.length === 0) out.push("no tasks");
   for (const task of envelope.tasks) {
     out.push(line(task, envelope.command));
-    if (task.backend_error !== null) out.push(`erro do backend: ${task.backend_error}`);
+    if (task.backend_error !== null) out.push(`backend error: ${task.backend_error}`);
     if (task.launch_error !== null) out.push(`launch failed: ${task.launch_error}`);
     if (envelope.command === "collect" && task.collected !== undefined) {
       const c = task.collected;
@@ -50,7 +50,7 @@ export function formatText(envelope: Envelope | UnitsEnvelope | DoctorEnvelope):
       out.push(c.content.replace(/\n$/, ""));
     }
     if (envelope.command === "close" && task.discard !== undefined) {
-      out.push(task.discard.removed ? "descarte: worktree removido" : `descarte recusado pelo Git: ${task.discard.reason ?? "sem motivo"}`);
+      out.push(task.discard.removed ? "discard: worktree removed" : `discard refused by Git: ${task.discard.reason ?? "no reason"}`);
     }
   }
   return { stdout: `${out.join("\n")}\n`, stderr: "" };

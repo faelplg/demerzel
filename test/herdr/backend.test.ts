@@ -94,7 +94,7 @@ describe("probe (H2)", () => {
     fake.script({ running: false });
     const stopped = await herdr().probe();
     expect(stopped.running).toBe(false);
-    expect(stopped.detail).toContain("parado");
+    expect(stopped.detail).toContain("herdr server is stopped");
     const empty = join(sb.root, "empty-bin");
     mkdirSync(empty);
     const missing = await new HerdrBackend({ ...fake.env, PATH: empty }, { session: null }).probe();
@@ -109,7 +109,7 @@ describe("probe (H2)", () => {
     fake.script({ statusExit: 1 });
     const probe = await herdr().probe();
     expect(probe.running).toBe(false);
-    expect(probe.detail).toContain("herdr status --json saiu com 1");
+    expect(probe.detail).toContain("herdr status --json exited with 1");
   });
 
   // Protects: V2 end to end, dispatch and close refuse with
@@ -140,7 +140,7 @@ describe("probe (H2)", () => {
     fake.script({ statusAnswer: "garbage" });
     const probe = await herdr().probe();
     expect(probe.running).toBe(false);
-    expect(probe.detail).toContain("não devolveu JSON");
+    expect(probe.detail).toContain("did not return JSON");
   });
 
   test("version comparison", () => {
@@ -379,7 +379,7 @@ describe("prepare (H4)", () => {
     expect(be.prepare(plan({ effort: "xhigh" })).effort).toEqual({ applied: "xhigh", omittedReason: null });
     expect(be.prepare(plan({ effort: "max" })).effort.applied).toBeNull();
     expect(be.prepare(plan({ harness: "claude-code", effort: "max" })).effort.applied).toBe("max");
-    expect(be.prepare(plan({ harness: "claude-code", effort: "minimal" })).effort.omittedReason).toContain("não conferido");
+    expect(be.prepare(plan({ harness: "claude-code", effort: "minimal" })).effort.omittedReason).toContain("has not been verified");
     expect(be.prepare(plan({ effort: null })).effort).toEqual({ applied: null, omittedReason: null });
   });
 
@@ -452,7 +452,7 @@ describe("launch (H5, H6, H7)", () => {
     fake.script({ hook: "wrong-path" });
     const cwd = await launch(herdr(), plan({ harness: "claude-code", agentName: "dz-a000000000000001", branch: "radiant/a", worktreePath: join(sb.root, "wt", "a") }));
     expect(cwd.outcome.kind).toBe("failed");
-    expect(cwd.outcome.kind === "failed" && cwd.outcome.reason).toContain("cwd do agente");
+    expect(cwd.outcome.kind === "failed" && cwd.outcome.reason).toContain("agent cwd");
 
     // No branch and no worktree: the backend is launched directly, without
     // the core's creation, so only the postcondition can catch it.
@@ -461,7 +461,7 @@ describe("launch (H5, H6, H7)", () => {
     const p0 = plan({ harness: "claude-code", agentName: "dz-a000000000000002", branch: "radiant/b", worktreePath: join(sb.root, "wt", "b") });
     const missingCreated: Created[] = [];
     const missing = await be0.launch(p0, be0.prepare(p0), (r) => missingCreated.push(r));
-    expect(missing.kind === "failed" && missing.reason).toContain("não existe");
+    expect(missing.kind === "failed" && missing.reason).toContain("does not exist");
     expect(missingCreated.map((c) => c.kind)).not.toContain("worktree");
 
     fake.script({ hook: "run", cwd: "worktree" });
@@ -473,7 +473,7 @@ describe("launch (H5, H6, H7)", () => {
     const other = sb.commit("outro.txt", "x\n", "outro commit");
     const created: Created[] = [];
     const outcome = await be.launch({ ...p, baseCommit: other }, be.prepare(p), (r) => created.push(r));
-    expect(outcome.kind === "failed" && outcome.reason).toContain("não para o commit base");
+    expect(outcome.kind === "failed" && outcome.reason).toContain("instead of base commit");
   });
 
   // Protects: Spec 2.5, revision 0.9: a blocked Claude Code startup is
@@ -502,13 +502,13 @@ describe("launch (H5, H6, H7)", () => {
     fake.script({ start: { claude: "not_ready", codex: "not_ready" }, hook: "then-drop-branch" });
     const dropped = await launch(herdr(), plan({ harness: "claude-code", agentName: "dz-b000000000000004", branch: "radiant/n", worktreePath: join(sb.root, "wt", "n") }));
     expect(dropped.outcome.kind).toBe("failed");
-    expect(dropped.outcome.kind === "failed" ? dropped.outcome.reason : "").toContain("branch radiant/n não existe");
+    expect(dropped.outcome.kind === "failed" ? dropped.outcome.reason : "").toContain("branch radiant/n does not exist");
     expect(dropped.outcome.kind === "failed" ? dropped.outcome.reason : "").not.toContain("cwd");
 
     fake.script({ hook: "then-move-branch" });
     const moved = await launch(herdr(), plan({ harness: "claude-code", agentName: "dz-b000000000000005", branch: "radiant/o", worktreePath: join(sb.root, "wt", "o") }));
     expect(moved.outcome.kind).toBe("failed");
-    expect(moved.outcome.kind === "failed" ? moved.outcome.reason : "").toContain("não para o commit base");
+    expect(moved.outcome.kind === "failed" ? moved.outcome.reason : "").toContain("instead of base commit");
     expect(moved.outcome.kind === "failed" ? moved.outcome.reason : "").not.toContain("cwd");
   });
 
@@ -521,7 +521,7 @@ describe("launch (H5, H6, H7)", () => {
     const r = await launch(herdr(), plan({ harness: "claude-code", agentName: "dz-b000000000000006", branch: "radiant/p", worktreePath: join(sb.root, "wt", "p") }));
     expect(r.outcome.kind).toBe("failed");
     const reason = r.outcome.kind === "failed" ? r.outcome.reason : "";
-    expect(reason).toContain("herdr agent get: agent_not_found: consulta do agente falhou");
+    expect(reason).toContain("herdr agent get: agent_not_found: agent query failed");
   });
 
   // Protects: findings E2 of the eighth verification and J2 and J3 of the
@@ -531,10 +531,10 @@ describe("launch (H5, H6, H7)", () => {
   // agent's answer whose cwd is the worktree. Fails if any of them passes
   // or becomes a bare unknown cwd.
   const getCases = [
-    ["empty", "herdr agent get: resposta sem o nome deste agente"],
-    ["no-cwd", "herdr agent get: resposta sem agent.foreground_cwd"],
-    ["empty-cwd", "herdr agent get: resposta sem agent.foreground_cwd"],
-    ["other-agent", "herdr agent get: resposta sem o nome deste agente"],
+    ["empty", "herdr agent get: response is missing this agent's name"],
+    ["no-cwd", "herdr agent get: response is missing agent.foreground_cwd"],
+    ["empty-cwd", "herdr agent get: response is missing agent.foreground_cwd"],
+    ["other-agent", "herdr agent get: response is missing this agent's name"],
   ] as const;
   for (const startup of ["ready", "not_ready"] as const) {
     test(`agent get answers that do not place this agent, ${startup} startup`, async () => {
@@ -585,12 +585,12 @@ describe("launch (H5, H6, H7)", () => {
   test("unconfirmed or broken agent start", async () => {
     fake.script({ start: { codex: "ok-empty" } });
     const empty = await launch(herdr(), plan());
-    expect(empty.outcome.kind === "failed" && empty.outcome.reason).toContain("confirmação sem o agente");
+    expect(empty.outcome.kind === "failed" && empty.outcome.reason).toContain("confirmation is missing agent");
     expect(empty.kinds).toEqual(["tab", "pane"]);
 
     fake.script({ start: { claude: "garbage" } });
     const broken = await launch(herdr(), plan({ harness: "claude-code", agentName: "dz-f000000000000001", branch: "radiant/k", worktreePath: join(sb.root, "wt", "k") }));
-    expect(broken.outcome.kind === "failed" && broken.outcome.reason).toContain("não é JSON");
+    expect(broken.outcome.kind === "failed" && broken.outcome.reason).toContain("is not JSON");
     expect(broken.kinds).toEqual(["tab", "pane"]);
   });
 
@@ -628,13 +628,13 @@ describe("send and close (H8, H9)", () => {
     const be = herdr();
     await launch(be, plan());
     fake.script({ prompt: "ok-no-status" });
-    await expect(be.send("dz-0123456789abcdef", "x")).rejects.toThrow("confirmação sem o estado do agente");
+    await expect(be.send("dz-0123456789abcdef", "x")).rejects.toThrow("confirmation is missing agent state");
     fake.script({ prompt: "result-exit-1" });
     await expect(be.send("dz-0123456789abcdef", "x")).rejects.toThrow("unexpected_exit");
     // Finding N1 of the second verification: a confirmation about another
     // agent is not this agent's delivery.
     fake.script({ prompt: "other-agent" });
-    await expect(be.send("dz-0123456789abcdef", "x")).rejects.toThrow("confirmação de outro agente");
+    await expect(be.send("dz-0123456789abcdef", "x")).rejects.toThrow("confirmation is for another agent");
   });
 
   // Protects: Spec 2.3 and 6, a structured herdr error that echoes the
@@ -644,11 +644,11 @@ describe("send and close (H8, H9)", () => {
     const be = herdr();
     await launch(be, plan());
     fake.script({ prompt: "error-echo" });
-    const request = "Demerzel: tarefa TC-0099.1.\nLeia os pointers abaixo e execute a tarefa no papel indicado.";
+    const request = "Demerzel: task TC-0099.1.\nRead the pointers below and carry out the task in the indicated role.";
     const error = await be.send("dz-0123456789abcdef", request).catch((e: unknown) => e);
     expect(String((error as Error).message)).toContain("prompt_failed");
-    expect(String((error as Error).message)).not.toContain("Leia os pointers");
-    expect(String((error as Error).message)).not.toContain("Demerzel: tarefa");
+    expect(String((error as Error).message)).not.toContain("Read the pointers");
+    expect(String((error as Error).message)).not.toContain("Demerzel: task");
   });
 
   // Protects: H13 and Spec 6, a broken answer never copies the request into
@@ -903,12 +903,12 @@ describe("lost or broken confirmations (third verification of TC-0002)", () => {
   test("the request echoed in code, name or state is redacted", async () => {
     const be = herdr();
     await launch(be, plan());
-    const request = "Demerzel: tarefa TC-0099.1. Leia os pointers abaixo e execute a tarefa no papel indicado.";
+    const request = "Demerzel: task TC-0099.1. Read the pointers below and carry out the task in the indicated role.";
     for (const mode of ["echo-code", "echo-name", "echo-status"] as const) {
       fake.script({ prompt: mode });
       const error = await be.send("dz-0123456789abcdef", request).catch((e: unknown) => e);
       expect(error, mode).toBeInstanceOf(BackendError);
-      expect(String((error as Error).message), mode).not.toContain("Leia os pointers");
+      expect(String((error as Error).message), mode).not.toContain("Read the pointers");
     }
   });
 });
@@ -918,7 +918,7 @@ describe("required cases of section 11 (finding T4)", () => {
   // check is removed and herdr is called.
   test("a line break in the worktree path", async () => {
     const r = await launch(herdr(), plan({ harness: "claude-code", worktreePath: join(sb.root, "wt", "a\nb") }));
-    expect(r.outcome.kind === "failed" && r.outcome.reason).toContain("quebra de linha");
+    expect(r.outcome.kind === "failed" && r.outcome.reason).toContain("a path with a line break");
     expect(fake.calls()).toEqual([]);
   });
 

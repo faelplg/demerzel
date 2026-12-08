@@ -18,12 +18,12 @@ export const PIN: string = JSON.parse(readFileSync(join(import.meta.dir, "..", "
 // Fails, never skips, when the checkout is missing or off the pin, with
 // what to do (contract, section 9).
 export function radiantRoot(): string {
-  const how = `aponte DEMERZEL_RADIANT_ROOT para um checkout limpo de faelplg/radiant no pin ${PIN}, por exemplo: DEMERZEL_RADIANT_ROOT=<checkout> bun run check`;
+  const how = `point DEMERZEL_RADIANT_ROOT to a clean faelplg/radiant checkout at pin ${PIN}, for example: DEMERZEL_RADIANT_ROOT=<checkout> bun run check`;
   const root = process.env["DEMERZEL_RADIANT_ROOT"];
-  if (root === undefined || root === "") throw new Error(`DEMERZEL_RADIANT_ROOT não está definido: ${how}`);
-  if (!existsSync(root)) throw new Error(`DEMERZEL_RADIANT_ROOT=${root} não existe: ${how}`);
+  if (root === undefined || root === "") throw new Error(`DEMERZEL_RADIANT_ROOT is not set: ${how}`);
+  if (!existsSync(root)) throw new Error(`DEMERZEL_RADIANT_ROOT=${root} does not exist: ${how}`);
   const head = git(root, ["rev-parse", "HEAD"], { PATH: process.env["PATH"], GIT_CONFIG_NOSYSTEM: "1" });
-  if (head.code !== 0 || head.stdout !== PIN) throw new Error(`o checkout em DEMERZEL_RADIANT_ROOT está em ${head.stdout || "nenhum commit"}, não no pin: ${how}`);
+  if (head.code !== 0 || head.stdout !== PIN) throw new Error(`the checkout at DEMERZEL_RADIANT_ROOT is at ${head.stdout || "no commit"}, expected the pin: ${how}`);
   return realpathSync(root);
 }
 
@@ -148,7 +148,7 @@ export type Interposer = { env: Env; runs: () => string[]; bytecode: () => strin
 // "check_dispatch.py routing".
 export function interposePython(sb: Sandbox, mode: PythonMode = "pass", target = "check_project.py", swap?: { from: string; to: string }): Interposer {
   const real = Bun.which("python3");
-  if (real === null) throw new Error("python3 não está no PATH");
+  if (real === null) throw new Error("python3 is not on PATH");
   const bin = join(sb.root, "py-bin");
   mkdirSync(bin, { recursive: true });
   const log = join(sb.root, "py-runs.log");
@@ -164,11 +164,11 @@ export function interposePython(sb: Sandbox, mode: PythonMode = "pass", target =
       `printf '%s\\n' "\${PYTHONDONTWRITEBYTECODE-unset}" >> ${JSON.stringify(bytecode)}`,
       `if [ "$script" = ${JSON.stringify(target)} ] || [ "$script $2" = ${JSON.stringify(target)} ]; then`,
       `  case ${JSON.stringify(mode)} in`,
-      '    exit2) echo "falha injetada" >&2; exit 2 ;;',
+      '    exit2) echo "injected failure" >&2; exit 2 ;;',
       "    signal) kill -TERM $$ ;;",
-      '    garbage) echo "isto não é JSON"; exit 0 ;;',
+      '    garbage) echo "this is not JSON"; exit 0 ;;',
       '    exit1-no-hold) echo "sem a linha esperada" >&2; exit 1 ;;',
-      '    exit1-garbage) echo "isto não é JSON"; exit 1 ;;',
+      '    exit1-garbage) echo "this is not JSON"; exit 1 ;;',
       '    pass-no-revision) echo "PASS: tudo certo"; exit 0 ;;',
       `    swap-after) ${JSON.stringify(real)} "$@"; result=$?; cp ${JSON.stringify(swap?.from ?? "")} ${JSON.stringify(swap?.to ?? "")}; exit "$result" ;;`,
       "  esac",
@@ -190,7 +190,7 @@ export function withoutPython(sb: Sandbox): Env {
   const bin = join(sb.root, "git-only");
   mkdirSync(bin, { recursive: true });
   const found = Bun.which("git");
-  if (found === null) throw new Error("git não está no PATH");
+  if (found === null) throw new Error("git is not on PATH");
   if (!existsSync(join(bin, "git"))) symlinkSync(found, join(bin, "git"));
   return { ...sb.env, PATH: bin };
 }

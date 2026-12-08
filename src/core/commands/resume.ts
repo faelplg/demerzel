@@ -34,10 +34,10 @@ export async function resume(id: string, ctx: Context): Promise<Outcome> {
     if (record === undefined) return notFound(C, id);
     if (record.lifecycle !== "launched") return wrongLifecycle(C, record, "launched");
     if (record.request_sent !== false) {
-      return refuse(C, "request-already-sent", `o pedido da tarefa ${id} já saiu ou pode ter saído (request_sent: ${String(record.request_sent)})`, "Confira a aba do agente; o Demerzel não reenvia.");
+      return refuse(C, "request-already-sent", `the request for task ${id} has already been sent or may have been sent (request_sent: ${String(record.request_sent)})`, "Check the agent's tab; Demerzel does not resend.");
     }
     const agent = agentState(record, snapshot);
-    if (agent === "lost") return refuse(C, "task-lost", `o agente da tarefa ${id} não está no backend`, "Feche a tarefa; o Demerzel nunca relança sozinho.");
+    if (agent === "lost") return refuse(C, "task-lost", `the agent for task ${id} is not in the backend`, "Close the task; Demerzel never relaunches on its own.");
     if (agent === "blocked") {
       recovery.publish();
       return done(C, 1, [view(record, snapshot)]);

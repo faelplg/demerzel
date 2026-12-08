@@ -8,7 +8,7 @@ import { resolveProject } from "../../src/core/project.ts";
 import type { TaskRecord } from "../../src/core/types.ts";
 import { sandbox, writeReport, type Sandbox } from "../core/helpers/sandbox.ts";
 import { installFakeHerdr, type FakeHerdr } from "../herdr/helpers/fake.ts";
-import { consumer, radiantFiles, radiantRoot, ROUTING, writeConfig, writeRouting, type UnitSpec } from "./helpers/fixture.ts";
+import { CONTRACT, consumer, radiantFiles, radiantRoot, ROUTING, writeConfig, writeRouting, type UnitSpec } from "./helpers/fixture.ts";
 
 // TC-0003, I14 and verification 4: `demerzel dispatch` through the CLI, over
 // the integration, the core and the herdr backend, with the fake herdr; and
@@ -74,6 +74,31 @@ describe("demerzel dispatch (I14)", () => {
     expect(record("TC-0042.1").lifecycle).toBe("closed");
   });
 
+  // Protects main's success envelopes as emitted by the executable.
+  // Fails if a command adds, drops or renames an envelope field.
+  test("AC6 task flow and units keep main's JSON success envelopes", async () => {
+    consumer(sb, { units: TWO });
+    const id = "TC-0042.1";
+    const keys = ["command", "ok", "refusal", "tasks"];
+    const json = async (args: string[], expectedKeys = keys) => {
+      const result = await cli([...args, "--json"]);
+      const envelope = JSON.parse(result.stdout);
+      expect(envelope.ok).toBe(true);
+      expect(envelope.command).toBe(args[0]);
+      expect(Object.keys(envelope).sort()).toEqual(expectedKeys);
+      return envelope;
+    };
+    const dispatched = await json(["dispatch", id]);
+    await json(["status", id]);
+    await json(["units", "--contract", CONTRACT], ["base", "command", "contract", "ok", "refusal", "tasks", "units"]);
+    const task = dispatched.tasks[0];
+    writeReport(task.worktree, ".radiant/reports/TC-0042.1.md", "Completion report\n");
+    await json(["wait", id]);
+    await json(["collect", id]);
+    fake.setAgentStatus(task.agent_name, "idle");
+    await json(["close", id]);
+  });
+
   // Protects: Spec 4, the short text of dispatch has the ID, lifecycle,
   // request_sent, harness, model and rule. Fails if any of them is dropped.
   test("the short text", async () => {
@@ -93,7 +118,7 @@ describe("demerzel dispatch (I14)", () => {
     const text = await cli(["dispatch", "TC-0042.1"]);
     expect(text.code).toBe(2);
     expect(text.stdout).toBe("");
-    expect(text.stderr).toContain("recusa no-viable-candidate (hold):");
+    expect(text.stderr).toStartWith("Refusal no-viable-candidate (hold): no viable candidate in rule default for TC-0042.1: ");
     const json = await cli(["dispatch", "TC-0042.1", "--json"]);
     expect(json.code).toBe(2);
     expect(JSON.parse(json.stdout).refusal).toMatchObject({ code: "no-viable-candidate", hold: true });
@@ -105,7 +130,7 @@ describe("demerzel dispatch (I14)", () => {
     consumer(sb);
     const r = await cli(args);
     expect(r.code).toBe(2);
-    expect(r.stderr).toContain("recusa usage-invalid");
+    expect(r.stderr).toContain("Refusal usage-invalid");
     expect(r.stderr).toContain("demerzel dispatch <unit-id> [--rule <id>] [--base <ref>] [--human-approved] [--json]");
   });
 });
@@ -144,13 +169,13 @@ describe("no contract content leaves the Demerzel (verification 4)", () => {
       const r = await cli(args);
       expect(r.code).toBe(2);
       expect(r.stdout + r.stderr).toContain("units-invalid");
-      clean(r.stdout + r.stderr, `recusa ${args.join(" ")}`);
+      clean(r.stdout + r.stderr, `Refusal ${args.join(" ")}`);
     }
     consumer(sb, { units, body: BODY });
     for (const args of [["dispatch", "TC-0042.9"], ["dispatch", "TC-0042.1", "--rule", "critique"], ["dispatch", "TC-0042.1", "--rule", "nao-existe", "--json"]]) {
       const r = await cli(args);
       expect(r.code).toBe(2);
-      clean(r.stdout + r.stderr, `recusa ${args.join(" ")}`);
+      clean(r.stdout + r.stderr, `Refusal ${args.join(" ")}`);
     }
   });
 

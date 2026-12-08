@@ -22,10 +22,10 @@ export async function dispatch(input: DispatchInput, ctx: Context): Promise<Outc
   if (isOutcome(session)) return session;
   const { project, registry } = session;
   const parsed = parseTask(input.task);
-  if (!parsed.ok) return refuse(C, "task-invalid", parsed.message, "Corrija a tarefa e despache de novo.");
+  if (!parsed.ok) return refuse(C, "task-invalid", parsed.message, "Fix the task and dispatch again.");
   const task = parsed.task;
   if (!ctx.backend.supportsHarness(task.harness)) {
-    return refuse(C, "task-invalid", `o backend não lança o harness ${task.harness}`, "Use um harness que o backend lança.");
+    return refuse(C, "task-invalid", `the backend does not launch harness ${task.harness}`, "Use a harness that the backend launches.");
   }
 
   const first = await lock(C, ctx, registry);
@@ -44,42 +44,42 @@ export async function dispatch(input: DispatchInput, ctx: Context): Promise<Outc
     recovery = planRecovery(registry, snapshot, project, ctx.env, ctx.trace);
 
     if (registry.taken(task.id)) {
-      return refuse(C, "task-exists", `o ID ${task.id} já está no registro deste projeto e nunca é reutilizado`, "Despache a unidade com um ID novo.");
+      return refuse(C, "task-exists", `ID ${task.id} is already in this project's registry and is never reused`, "Dispatch the unit with a new ID.");
     }
     const base = resolveBase(task, project.callerRoot, ctx.env);
-    if (!base.ok) return refuse(C, "task-invalid", base.message, "Passe uma base que resolva para um commit.");
+    if (!base.ok) return refuse(C, "task-invalid", base.message, "Pass a base that resolves to a commit.");
 
     const tasks = recovery.records;
     for (const dep of task.dependsOn) {
       const other = tasks.find((t) => t.id === dep);
       const why = dependencyPending(other, project.mainCheckout, base.commit, ctx.env);
-      if (why !== null) return refuse(C, "dependency-pending", `a dependência ${dep} não terminou: ${why}`, "Espere a dependência ser coletada, fechada e entrar na base.");
+      if (why !== null) return refuse(C, "dependency-pending", `dependency ${dep} has not finished: ${why}`, "Wait for the dependency to be collected, closed and included in the base.");
     }
     for (const other of tasks) {
       if (other.lifecycle === "closed") continue;
       for (const mine of task.writes) {
         const hit = other.task.writes.find((theirs) => overlaps(mine, theirs));
         if (hit !== undefined) {
-          return refuse(C, "writes-overlap", `${mine} se sobrepõe a ${hit} da tarefa ${other.id}, que não está fechada`, `Feche ${other.id} antes ou separe os paths.`);
+          return refuse(C, "writes-overlap", `${mine} overlaps ${hit} from task ${other.id}, which is not closed`, `Close ${other.id} first or separate the paths.`);
         }
       }
     }
     const branchName = checkBranchName(task.branch, project.mainCheckout, ctx.env);
-    if (!branchName.ok) return refuse(C, "task-invalid", branchName.message, "Use um nome de branch válido.");
+    if (!branchName.ok) return refuse(C, "task-invalid", branchName.message, "Use a valid branch name.");
     const pointers = checkPointers(task, project.mainCheckout, base.commit, ctx.env);
-    if (!pointers.ok) return refuse(C, "task-invalid", pointers.message, "Aponte para paths que existem no commit base.");
+    if (!pointers.ok) return refuse(C, "task-invalid", pointers.message, "Point to paths that exist in the base commit.");
     // Spec 2.6: the preparation comes from the base commit, never from the
     // working tree, and a file that cannot be read is never taken as absent.
     const projectConfig = readProjectConfig(project.mainCheckout, base.commit, ctx.env);
     if (!projectConfig.ok) return refuse(C, "project-config-invalid", projectConfig.message, `Fix ${PROJECT_FILE} in a commit and dispatch from it.`);
     if (gitOk(project.mainCheckout, ["show-ref", "--verify", "--quiet", `refs/heads/${task.branch}`], ctx.env)) {
-      return refuse(C, "branch-exists", `o branch ${task.branch} já existe`, "Use outro ID ou remova o branch à mão, se ele não guarda trabalho.");
+      return refuse(C, "branch-exists", `branch ${task.branch} already exists`, "Use another ID or remove the branch manually if it holds no work.");
     }
     const worktree = registry.worktreePath(task.id);
-    if (existsSync(worktree)) return refuse(C, "worktree-exists", `o path ${worktree} já existe`, "Remova o path à mão, se ele não guarda trabalho.");
+    if (existsSync(worktree)) return refuse(C, "worktree-exists", `path ${worktree} already exists`, "Remove the path manually if it holds no work.");
     const name = agentName(project.key, task.id);
     if (snapshot.agents.some((a) => a.name === name)) {
-      return refuse(C, "agent-name-taken", `o agente ${name} já está vivo no backend`, "Feche a sessão desse agente antes de despachar.");
+      return refuse(C, "agent-name-taken", `agent ${name} is already live in the backend`, "Close that agent's session before dispatching.");
     }
 
     const lookup = ctx.backend.resolveWorkspace(project.mainCheckout, snapshot);

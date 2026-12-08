@@ -44,14 +44,17 @@ function workingTree(path: string, content: string): void {
   writeFileSync(join(sb.repo, path), content);
 }
 
-describe("configuration (I1)", () => {
+describe("AC3 English configuration refusals (I1)", () => {
   // Protects: Spec 2.4, radiant.root is required to dispatch and has no
   // default. Fails if dispatch goes on without it.
   test("radiant-root-missing, with and without a configuration file", async () => {
     consumer(sb);
     writeRouting(sb, ROUTING);
     const r = await refused("radiant-root-missing", (be) => attempt(sb, be));
-    expect(r.envelope.refusal?.next).toContain("radiant.root");
+    expect(r.envelope.refusal).toMatchObject({
+      message: "the configuration is missing radiant.root, the machine's Radiant checkout",
+      next: "Set radiant.root to the machine's Radiant checkout in the Demerzel configuration.",
+    });
     writeConfig(sb, { schema: 1, herdr: { session: "lab" } });
     await refused("radiant-root-missing", (be) => attempt(sb, be));
   });
@@ -59,42 +62,55 @@ describe("configuration (I1)", () => {
   // Protects: Spec 2.4, an unknown key or a wrong type in the radiant block
   // is config-invalid. Fails if any of them is accepted.
   test.each([
-    ["an unknown key", { root: "/x", other: 1 }],
-    ["a relative root", { root: "radiant" }],
-    ["a root that is not text", { root: 7 }],
-    ["a prefix that is not text", { root: "/x", branch_prefix: 3 }],
+    ["an unknown key", { root: "/x", other: 1 }, "the radiant block has an unknown key: other"],
+    ["a relative root", { root: "radiant" }, "radiant.root must be an absolute path"],
+    ["a root that is not text", { root: 7 }, "radiant.root must be an absolute path"],
+    ["a prefix that is not text", { root: "/x", branch_prefix: 3 }, "radiant.branch_prefix must be a string"],
     // Finding 2 of the independent critique: null is a wrong type, not an
     // absent key.
-    ["a null prefix", { root: "/x", branch_prefix: null }],
-    ["a null root", { root: null }],
-  ])("config-invalid: %s", async (_, radiant) => {
+    ["a null prefix", { root: "/x", branch_prefix: null }, "radiant.branch_prefix must be a string"],
+    ["a null root", { root: null }, "radiant.root must be an absolute path"],
+  ])("config-invalid: %s", async (_, radiant, message) => {
     consumer(sb);
     writeConfig(sb, { schema: 1, radiant });
-    await refused("config-invalid", (be) => attempt(sb, be));
+    const r = await refused("config-invalid", (be) => attempt(sb, be));
+    expect(r.envelope.refusal).toMatchObject({
+      message, next: "Fix the radiant block of the Demerzel configuration and run again.",
+    });
   });
 
   test("config-invalid from the core's part of the file", async () => {
     consumer(sb);
     writeConfig(sb, { schema: 2, radiant: { root } });
-    await refused("config-invalid", (be) => attempt(sb, be));
+    const r = await refused("config-invalid", (be) => attempt(sb, be));
+    expect(r.envelope.refusal?.message).toEndWith('requires "schema": 1');
   });
 });
 
-describe("project and unit ID", () => {
+describe("AC3 English project and unit ID refusals", () => {
   test("not-a-project", async () => {
     ready(sb, root);
     const outside = join(sb.root, "fora");
     mkdirSync(outside);
-    await refused("not-a-project", (be) => attempt(sb, be, {}, { cwd: outside }));
+    const r = await refused("not-a-project", (be) => attempt(sb, be, {}, { cwd: outside }));
+    expect(r.envelope.refusal).toMatchObject({
+      message: `${outside} is not in a Git repository`,
+      next: "Run the command inside the project checkout.",
+    });
   });
 
   // Protects: Spec 3, item 4 and 5, an ID outside TC-NNNN.N and an ID that
   // is not in the block are unit-not-found. Fails if either is dispatched.
   test("unit-not-found: an ID outside the format, and an ID not in the block", async () => {
     ready(sb, root);
-    await refused("unit-not-found", (be) => attempt(sb, be, { unitId: "TC-42.1" }));
+    const badId = await refused("unit-not-found", (be) => attempt(sb, be, { unitId: "TC-42.1" }));
+    expect(badId.envelope.refusal).toMatchObject({
+      message: "TC-42.1 is not a unit ID in TC-NNNN.N format",
+      next: "Pass the ID of a unit from the radiant-units block.",
+    });
     const r = await refused("unit-not-found", (be) => attempt(sb, be, { unitId: "TC-0042.9" }));
-    expect(r.envelope.refusal?.message).toContain(CONTRACT);
+    expect(r.envelope.refusal?.message).toStartWith(`TC-0042.9 is not in the radiant-units block of ${CONTRACT} at base commit `);
+    expect(r.envelope.refusal?.next).toBe("Check the unit ID in the contract at the base commit.");
   });
 });
 
@@ -102,11 +118,15 @@ describe("pin gate and base (I2, I3)", () => {
   // Protects: Spec 3, item 2, a pin different from the Radiant checkout is
   // pin-mismatch with the HOLD line of check_project.py. Fails if the gate
   // is skipped or its line is lost.
-  test("pin-mismatch from the gate", async () => {
+  test("AC3 pin-mismatch quotes the gate with an English message and next step", async () => {
     ready(sb, root);
     workingTree(".radiant.json", JSON.stringify(map({ radiant_revision: "0".repeat(40) })));
     const r = await refused("pin-mismatch", (be) => attempt(sb, be));
-    expect(r.envelope.refusal?.message).toContain("HOLD: checkout revision differs from the pin");
+    expect(r.envelope.refusal).toEqual({
+      code: "pin-mismatch", hold: false,
+      message: "the Radiant pin gate failed: HOLD: checkout revision differs from the pin; do not update the pin automatically",
+      next: "Align the project pin with a clean Radiant checkout at the same revision and dispatch again.",
+    });
   });
 
   // Protects: finding 1 of the independent critique, the base map is
@@ -123,7 +143,7 @@ describe("pin gate and base (I2, I3)", () => {
     writeFileSync(replacement, other);
     const py = interposePython(sb, "swap-after", "check_project.py", { from: replacement, to: join(sb.repo, ".radiant.json") });
     const r = await refused("pin-mismatch", (be) => attempt(sb, be, {}, { env: py.env }));
-    expect(r.envelope.refusal?.message).toContain("do commit base");
+    expect(r.envelope.refusal?.message).toContain("at base commit");
   });
 
   test("pin-mismatch: no .radiant.json in the caller checkout", async () => {
@@ -140,7 +160,7 @@ describe("pin gate and base (I2, I3)", () => {
   // pin comparison is removed.
   const baseMaps: Array<[string, string | null]> = [
     ["missing", null],
-    ["not JSON", "isto não é JSON"],
+    ["not JSON", "this is not JSON"],
     ["not an object", "[]"],
     ["without radiant_revision", JSON.stringify({ contracts: "docs/contracts" })],
     ["with another pin", JSON.stringify(map({ radiant_revision: "1".repeat(40) }))],
@@ -154,23 +174,29 @@ describe("pin gate and base (I2, I3)", () => {
       commitAll(sb, `base map ${name}`);
       workingTree(".radiant.json", valid);
       const r = await refused("pin-mismatch", (be) => attempt(sb, be));
-      expect(r.envelope.refusal?.message).toContain("do commit base");
+      expect(r.envelope.refusal?.message).toContain("at base commit");
     });
   }
 
   test("an unresolvable --base is task-invalid", async () => {
     ready(sb, root);
-    await refused("task-invalid", (be) => attempt(sb, be, { base: "nao-existe" }));
+    const r = await refused("task-invalid", (be) => attempt(sb, be, { base: "missing-ref" }));
+    expect(r.envelope.refusal).toMatchObject({
+      message: "base does not resolve to a commit: missing-ref",
+      next: "Pass a base that resolves to a commit.",
+    });
   });
 });
 
-describe("contract in the base commit (I4)", () => {
+describe("AC3 English contract refusals (I4)", () => {
   // Protects: Spec 3, item 4, exactly one TC-NNNN-*.md in contracts of the
   // base map. Fails if none, two, or a contracts value outside the
   // repository is accepted.
   test("contract-not-found: none for the prefix", async () => {
     ready(sb, root);
-    await refused("contract-not-found", (be) => attempt(sb, be, { unitId: "TC-0099.1" }));
+    const r = await refused("contract-not-found", (be) => attempt(sb, be, { unitId: "TC-0099.1" }));
+    expect(r.envelope.refusal?.message).toStartWith("no TC-0099-*.md in docs/contracts at base commit ");
+    expect(r.envelope.refusal?.next).toBe("Check the contracts directory and the contract at the base commit.");
   });
 
   test("contract-not-found: two for the prefix", async () => {
@@ -209,16 +235,17 @@ describe("contract in the base commit (I4)", () => {
   });
 });
 
-describe("units and rules (I5, I6)", () => {
+describe("AC3 English units and rules refusals (I5, I6)", () => {
   // Protects: Spec 3, item 5, an invalid block is units-invalid with only
   // the count and the command that shows the errors. Fails if the errors are
   // copied into the message.
   test("units-invalid", async () => {
     ready(sb, root, { units: [{ id: "TC-0042.1", role: "perfil-inexistente" }] });
     const r = await refused("units-invalid", (be) => attempt(sb, be));
-    expect(r.envelope.refusal?.message).toMatch(/tem 1 erro\(s\)$/);
+    expect(r.envelope.refusal?.message).toMatch(/has 1 error\(s\)$/);
     expect(r.envelope.refusal?.message).not.toContain("perfil-inexistente");
-    expect(r.envelope.refusal?.next).toContain("check_dispatch.py units -");
+    expect(r.envelope.refusal?.next).toStartWith("See the errors with: git -C ");
+    expect(r.envelope.refusal?.next).toEndWith("check_dispatch.py units -");
     expect(r.envelope.refusal?.next).toContain(CONTRACT);
   });
 
@@ -243,13 +270,16 @@ describe("units and rules (I5, I6)", () => {
     ready(sb, root);
     writeRouting(sb, { schema: 99, rules: [], default: [{ harness: "codex" }] });
     const r = await refused("routing-invalid", (be) => attempt(sb, be));
+    expect(r.envelope.refusal?.message).toStartWith("routing.json failed Radiant validation: ");
     expect(r.envelope.refusal?.message).toContain("unknown schema 99");
+    expect(r.envelope.refusal?.next).toBe("Fix $XDG_CONFIG_HOME/radiant/routing.json and dispatch again.");
   });
 
   test("routing-invalid: an unknown --rule", async () => {
     ready(sb, root);
     const r = await refused("routing-invalid", (be) => attempt(sb, be, { rule: "nao-existe" }));
-    expect(r.envelope.refusal?.message).toContain("nao-existe");
+    expect(r.envelope.refusal?.message).toBe("routing.json has no rule nao-existe");
+    expect(r.envelope.refusal?.next).toBe("Choose a rule that exists in routing.json, or dispatch without --rule to use default.");
   });
 
   // Protects: Spec 3, item 5, a candidate without a Radiant adapter is
@@ -259,12 +289,14 @@ describe("units and rules (I5, I6)", () => {
     ready(sb, root);
     writeRouting(sb, { schema: 1, rules: [{ id: "x", when: "y", use: [{ harness: "codex", capability: "huge" }] }], default: [{ harness: "opencode" }] });
     const r = await refused("harness-without-adapter", (be) => attempt(sb, be));
+    expect(r.envelope.refusal?.message).toStartWith("routing.json has a candidate without a Radiant adapter: ");
+    expect(r.envelope.refusal?.next).toBe("Use only harnesses with an adapter in the Radiant checkout, or create the adapter in Radiant.");
     expect(r.envelope.refusal?.message).toContain("default: harness without an adapter 'opencode'");
     expect(r.envelope.refusal?.message).toContain("unknown capability 'huge'");
   });
 });
 
-describe("routing, approval and return (I8, I9, I10)", () => {
+describe("AC3 English routing, approval and report refusals (I8, I9, I10)", () => {
   // Protects: Spec 3, item 6, a unit whose requires no adapter provides at
   // the pin has no viable candidate, without hold. Fails if the provides
   // check is skipped.
@@ -272,7 +304,9 @@ describe("routing, approval and return (I8, I9, I10)", () => {
     ready(sb, root, { units: [{ id: "TC-0042.1", requires: ["browser"] }] });
     const r = await refused("no-viable-candidate", (be) => attempt(sb, be));
     expect(r.envelope.refusal?.hold).toBe(false);
-    expect(r.envelope.refusal?.message).toContain("provides.json não cobre browser");
+    expect(r.envelope.refusal?.message).toStartWith("no viable candidate in rule default for TC-0042.1: ");
+    expect(r.envelope.refusal?.message).toContain("provides.json does not cover browser");
+    expect(r.envelope.refusal?.next).toBe("Choose another rule or adjust the candidates in routing.json.");
   });
 
   // Protects: Spec 3, item 6, a candidate below the unit's capability is
@@ -283,6 +317,7 @@ describe("routing, approval and return (I8, I9, I10)", () => {
     writeRouting(sb, { schema: 1, rules: [], default: [{ harness: "codex", capability: "light" }] });
     const r = await refused("no-viable-candidate", (be) => attempt(sb, be));
     expect(r.envelope.refusal?.hold).toBe(true);
+    expect(r.envelope.refusal?.next).toBe("HOLD: only the capability was insufficient; Demerzel does not downgrade. Decide the capability or rule.");
   });
 
   // Protects: Spec 3, item 6, without capability the floor is the role's
@@ -293,7 +328,7 @@ describe("routing, approval and return (I8, I9, I10)", () => {
     writeRouting(sb, { schema: 1, rules: [], default: [{ harness: "claude-code", capability: "light" }] });
     const r = await refused("no-viable-candidate", (be) => attempt(sb, be));
     expect(r.envelope.refusal?.hold).toBe(true);
-    expect(r.envelope.refusal?.message).toContain("abaixo do piso deep");
+    expect(r.envelope.refusal?.message).toContain("below the floor deep");
   });
 
   // Protects: Spec 3, item 6, a candidate the backend does not launch is
@@ -303,14 +338,18 @@ describe("routing, approval and return (I8, I9, I10)", () => {
     writeRouting(sb, { schema: 1, rules: [], default: [{ harness: "claude-code" }] });
     const be = new FakeBackend(sb.env, { script: { modes: { codex: "worktree-first" } } });
     const r = await refused("no-viable-candidate", (b) => attempt(sb, b), be);
-    expect(r.envelope.refusal?.message).toContain("claude-code: sem suporte no backend");
+    expect(r.envelope.refusal?.message).toContain("claude-code: not supported by the backend");
   });
 
   // Protects: I9, a rule with approval human needs --human-approved.
   // Fails if approval is ignored.
   test("approval-required", async () => {
     ready(sb, root);
-    await refused("approval-required", (be) => attempt(sb, be, { rule: "critique" }));
+    const r = await refused("approval-required", (be) => attempt(sb, be, { rule: "critique" }));
+    expect(r.envelope.refusal).toMatchObject({
+      message: "rule critique requires human approval",
+      next: "Once a human has approved, dispatch again with --human-approved.",
+    });
   });
 
   // Protects: Spec 3, item 7, the return must be ignored by Git in the
@@ -318,7 +357,8 @@ describe("routing, approval and return (I8, I9, I10)", () => {
   test("reports-not-ignored", async () => {
     ready(sb, root, { gitignore: "node_modules/\n" });
     const r = await refused("reports-not-ignored", (be) => attempt(sb, be));
-    expect(r.envelope.refusal?.message).toContain(".radiant/reports/TC-0042.1.md");
+    expect(r.envelope.refusal?.message).toStartWith(".radiant/reports/TC-0042.1.md is not ignored by Git in ");
+    expect(r.envelope.refusal?.next).toBe("Ignore .radiant/ in the project's .gitignore.");
   });
 });
 

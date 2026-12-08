@@ -1,6 +1,6 @@
 # Spec: Demerzel
 
-Spec revision: 0.23, 2026-12-08
+Spec revision: 0.24, 2026-12-08
 Frame: [revisão 0.4](FRAME.md)
 Referência Radiant: 18e9b251e2d2816dc35bba8f317d90c26f2b413f
 
@@ -791,6 +791,10 @@ incremento.
 Não interativo. Toda saída de máquina sai com `--json`; sem a flag, o mesmo
 conteúdo em texto curto. Códigos: `0` ok, `1` achados ou estado pendente, `2`
 recusa sem efeito.
+
+In text mode, a refusal uses `Refusal <code>: <message>`, or
+`Refusal <code> (hold): <message>` when `hold` is true. The next step appears
+on the following line without a label. The command list starts with `Usage:`.
 
 Envelope `--json` dos comandos de tarefas; `units` acrescenta os campos
 descritos na sua subseção:
@@ -1639,3 +1643,18 @@ pin gate, herdr probe and workspace resolution. Display checkout references
 without absolute paths and verify Python 3.9 or newer. Section 6 permits
 the bounded login status probes and the fixed version query in the existing
 Python process boundary. The dispatch gate still requires the exact pin.
+
+
+### Revision 0.24
+
+2026-12-08, [faelplg/demerzel#41](https://github.com/faelplg/demerzel/issues/41),
+UC-DMZ-01 through UC-DMZ-07. Demerzel emits its CLI, core, herdr and Radiant
+integration messages in English. This revision changes message language only.
+Refusal codes, JSON keys, exit codes, statuses, flags and file formats stay
+the same. Quoted validator output stays verbatim.
+
+For example, calling the CLI without a command prints
+`Refusal usage-invalid: no command` with the next step starting with
+`Usage:`. A malformed configuration reports `<path> is not valid JSON` and
+`Fix the Demerzel configuration and run again.` A pin gate refusal starts
+with `the Radiant pin gate failed:` followed by the validator's `HOLD:` line.

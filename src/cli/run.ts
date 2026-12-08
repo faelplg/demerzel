@@ -28,7 +28,7 @@ export async function runCommand(argv: readonly string[], env: Env, cwd: string)
   if (argv.length === 2 && argv[0] === "units" && argv[1] === "--help") return { code: 0, stdout: `${UNITS_HELP}\n`, stderr: "" };
   const parsed = parse(argv);
   if (!parsed.ok) {
-    const envelope = refusalEnvelope(parsed.command, "usage-invalid", parsed.message, `${parsed.command === "doctor" ? "Usage" : "Uso"}:\n${USAGE}`);
+    const envelope = refusalEnvelope(parsed.command, "usage-invalid", parsed.message, `Usage:\n${USAGE}`);
     return render(2, envelope, parsed.json);
   }
   const p = parsed.parsed;
@@ -37,7 +37,7 @@ export async function runCommand(argv: readonly string[], env: Env, cwd: string)
     return render(outcome.code, outcome.envelope, p.json);
   }
   const config = loadConfig(env);
-  if (!config.ok) return render(2, refusalEnvelope(p.command, "config-invalid", config.message, "Corrija a configuração do Demerzel e rode de novo."), p.json);
+  if (!config.ok) return render(2, refusalEnvelope(p.command, "config-invalid", config.message, "Fix the Demerzel configuration and run again."), p.json);
   const herdr = parseHerdrConfig(config.config.herdr);
   if (!herdr.ok) return render(2, refusalEnvelope(p.command, "config-invalid", herdr.message, "Fix the herdr block of the Demerzel configuration and run again."), p.json);
   const ctx = { cwd, env, backend: new HerdrBackend(env, herdr.config) };

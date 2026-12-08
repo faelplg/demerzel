@@ -82,10 +82,10 @@ export type Session = { project: Project; registry: Registry; config: Config };
 export function open(command: string, ctx: Context): Session | Outcome {
   const project = resolveProject(ctx.cwd, ctx.env);
   if (project === null) {
-    return refuse(command, "not-a-project", `${ctx.cwd} não está num repositório Git`, "Rode o comando dentro do checkout do projeto.");
+    return refuse(command, "not-a-project", `${ctx.cwd} is not in a Git repository`, "Run the command inside the project checkout.");
   }
   const config = loadConfig(ctx.env);
-  if (!config.ok) return refuse(command, "config-invalid", config.message, "Corrija a configuração do Demerzel e rode de novo.");
+  if (!config.ok) return refuse(command, "config-invalid", config.message, "Fix the Demerzel configuration and run again.");
   return { project, registry: new Registry(project.dir), config: config.config };
 }
 
@@ -106,7 +106,7 @@ export async function lock(command: string, ctx: Context, registry: Registry): P
   const options = { now, sleep, timeoutMs, intervalMs: ctx.lockIntervalMs ?? 50, ...(ctx.trace ? { trace: ctx.trace } : {}) };
   const held = await ProjectLock.acquire(registry.lockPath, options);
   if (held === null) {
-    return refuse(command, "project-locked", `o lock do projeto ficou ocupado por mais de ${timeoutMs / 1000} s`, "Espere o outro comando do Demerzel terminar e rode de novo.");
+    return refuse(command, "project-locked", `the project lock was busy for more than ${timeoutMs / 1000} s`, "Wait for the other Demerzel command to finish and run again.");
   }
   return held;
 }
@@ -115,10 +115,10 @@ export function isLock(value: ProjectLock | Outcome): value is ProjectLock {
   return value instanceof ProjectLock;
 }
 
-const NEXT_UNAVAILABLE = "Suba o servidor do herdr na sessão configurada e rode de novo.";
+const NEXT_UNAVAILABLE = "Start the herdr server in the configured session and run again.";
 
 export function backendUnavailable(command: string, error: BackendError): Outcome {
-  return refuse(command, "backend-unavailable", `o backend falhou: ${error.command}: ${error.detail}`, NEXT_UNAVAILABLE);
+  return refuse(command, "backend-unavailable", `the backend failed: ${error.command}: ${error.detail}`, NEXT_UNAVAILABLE);
 }
 
 export async function reachBackend(command: string, backend: Backend): Promise<Probe | Outcome> {
@@ -131,10 +131,10 @@ export async function reachBackend(command: string, backend: Backend): Promise<P
   }
   const said = probe.detail === null ? "" : `: ${probe.detail}`;
   if (!probe.running || !probe.compatible) {
-    return refuse(command, "backend-unavailable", `o backend não está rodando ou não é compatível${said}`, NEXT_UNAVAILABLE);
+    return refuse(command, "backend-unavailable", `the backend is not running or is incompatible${said}`, NEXT_UNAVAILABLE);
   }
   if (!probe.versionOk) {
-    return refuse(command, "backend-version", `versão do backend ${probe.version ?? "desconhecida"} abaixo da mínima ${probe.minimum}${said}`, `Atualize o herdr para ${probe.minimum} ou acima.`);
+    return refuse(command, "backend-version", `backend version ${probe.version ?? "unknown"} is below the minimum ${probe.minimum}${said}`, `Update herdr to ${probe.minimum} or later.`);
   }
   return probe;
 }
@@ -373,9 +373,9 @@ export function planRecovery(registry: Registry, snapshot: Snapshot, project: Pr
 }
 
 export function notFound(command: string, id: string): Outcome {
-  return refuse(command, "task-not-found", `nenhuma tarefa ${id} no registro deste projeto`, "Confira o ID com `demerzel status --all`.");
+  return refuse(command, "task-not-found", `no task ${id} in this project's registry`, "Check the ID with `demerzel status --all`.");
 }
 
 export function wrongLifecycle(command: string, record: TaskRecord, accepted: string): Outcome {
-  return refuse(command, "wrong-lifecycle", `${command} não aceita a tarefa ${record.id} em ${record.lifecycle}; aceita ${accepted}`, "Confira o estado com `demerzel status`.");
+  return refuse(command, "wrong-lifecycle", `${command} does not accept task ${record.id} in ${record.lifecycle}; accepts ${accepted}`, "Check the state with `demerzel status`.");
 }
