@@ -23,8 +23,10 @@ Current local actors and external dependencies. Read README.md and generated/tex
 - `demerzel` → `herdr` [sync, solid, normal]: probes, snapshots, creates tabs, starts and prompts agents, closes tabs
 - `demerzel` → `radiant` [sync, solid, normal]: runs read-only validators and reads adapter catalog
 - `demerzel` → `git` [sync, solid, normal]: reads committed inputs and manages worktrees
+- `demerzel` → `claudeCode` [sync, solid, normal]: reads login status and main checkout trust for doctor
 - `herdr` → `claudeCode` [async, dotted, open]: starts harness and delivers pointer-only request
 - `claudeCode` → `demerzel` [data-flow, dashed, crow]: writes return report in task worktree
+- `demerzel` → `codex` [sync, solid, normal]: reads login status and main checkout trust for doctor
 - `herdr` → `codex` [async, dotted, open]: starts harness and delivers pointer-only request
 - `codex` → `demerzel` [data-flow, dashed, crow]: writes return report in task worktree
 
@@ -50,7 +52,7 @@ Module boundaries in one CLI process; registry and user configuration are local 
 - `orchestrator` (person, shape person): Orchestrator. Main agent session with the owner; invokes the CLI and accepts work.
 - `demerzel` (system, shape rectangle): Demerzel. Local dispatch mechanics. Four module boundaries in one Bun CLI process, not independent services. Parent boundary: dashed, fill opacity 15%. Technology: Bun / TypeScript.
 - `demerzel.cli` (container, shape rectangle): CLI. src/cli.ts; src/cli/: parse arguments, compose adapters, render text or JSON and exit 0, 1 or 2. Technology: Bun / TypeScript.
-- `demerzel.radiantIntegration` (container, shape rectangle): Radiant integration. src/radiant/: dispatch preflight and read-only units query. Uses committed contracts, pin gate and user routing. Technology: TypeScript / Python validators.
+- `demerzel.radiantIntegration` (container, shape rectangle): Radiant integration. src/radiant/: dispatch preflight, read-only units query and doctor pin diagnostics. Uses committed contracts, pin gate and user routing. Technology: TypeScript / Python validators.
 - `demerzel.core` (container, shape rectangle): Core. src/core/: resolved tasks, registry, locks, worktrees, preparation and supervision. No Radiant imports. Technology: TypeScript / Bun FFI.
 - `radiant` (external-system, shape rectangle): Radiant. Pinned checkout supplies validators, capability catalog and adapters; consumer Git holds contracts. User routing.json is read by its validator. Technology: External / Python >=3.9.
 - `demerzel.herdrBackend` (container, shape rectangle): herdr backend. src/herdr/: implements Core Backend with validated herdr CLI JSON; never creates a project workspace. Technology: TypeScript / subprocess argv.
@@ -68,7 +70,7 @@ Module boundaries in one CLI process; registry and user configuration are local 
 - `demerzel.cli` → `demerzel.core` [sync, solid, normal]: invokes task commands
 - `demerzel.cli` → `demerzel.herdrBackend` [sync, solid, normal]: composes HerdrBackend from herdr config
 - `demerzel.core` → `demerzel.herdrBackend` [sync, solid, normal]: calls Backend interface
-- `demerzel.cli` → `demerzel.radiantIntegration` [sync, solid, normal]: prepares dispatch or lists units
+- `demerzel.cli` → `demerzel.radiantIntegration` [sync, solid, normal]: prepares dispatch, lists units or checks the pin for doctor
 - `demerzel.radiantIntegration` → `demerzel.core` [sync, solid, normal]: uses registry observation and Git helpers for units
 - `demerzel.core` → `demerzel.registryStore` [data-flow, dashed, crow]: reads records and reports; atomically records transitions
 - `demerzel.cli` → `demerzel.userConfig` [data-flow, dashed, crow]: loads user configuration
@@ -79,8 +81,10 @@ Module boundaries in one CLI process; registry and user configuration are local 
 - `demerzel.core` → `git` [sync, solid, normal]: resolves project, validates refs and manages worktrees
 - `demerzel.herdrBackend` → `git` [sync, solid, normal]: checks Claude Code launch identity
 - `demerzel.radiantIntegration` → `git` [sync, solid, normal]: reads base map, contract and report-ignore rule
+- `demerzel.cli` → `claudeCode` [sync, solid, normal]: reads login status and main checkout trust for doctor
 - `herdr` → `claudeCode` [async, dotted, open]: starts harness and delivers pointer-only request
 - `claudeCode` → `demerzel.registryStore` [data-flow, dashed, crow]: writes return report in task worktree
+- `demerzel.cli` → `codex` [sync, solid, normal]: reads login status and main checkout trust for doctor
 - `herdr` → `codex` [async, dotted, open]: starts harness and delivers pointer-only request
 - `codex` → `demerzel.registryStore` [data-flow, dashed, crow]: writes return report in task worktree
 
@@ -162,7 +166,7 @@ Successful Codex example; Claude Code uses the same prepared worktree through it
 
 - `orchestrator` (person, shape person): Orchestrator. Main agent session with the owner; invokes the CLI and accepts work.
 - `demerzel.cli` (container, shape rectangle): CLI. src/cli.ts; src/cli/: parse arguments, compose adapters, render text or JSON and exit 0, 1 or 2. Technology: Bun / TypeScript.
-- `demerzel.radiantIntegration` (container, shape rectangle): Radiant integration. src/radiant/: dispatch preflight and read-only units query. Uses committed contracts, pin gate and user routing. Technology: TypeScript / Python validators.
+- `demerzel.radiantIntegration` (container, shape rectangle): Radiant integration. src/radiant/: dispatch preflight, read-only units query and doctor pin diagnostics. Uses committed contracts, pin gate and user routing. Technology: TypeScript / Python validators.
 - `radiant` (external-system, shape rectangle): Radiant. Pinned checkout supplies validators, capability catalog and adapters; consumer Git holds contracts. User routing.json is read by its validator. Technology: External / Python >=3.9.
 - `git` (external-system, shape rectangle): git. Local Git executable and consumer repository: committed maps, contracts, refs, branches and worktrees. Technology: External / Git.
 - `demerzel.core` (container, shape rectangle): Core. src/core/: resolved tasks, registry, locks, worktrees, preparation and supervision. No Radiant imports. Technology: TypeScript / Bun FFI.
@@ -331,7 +335,7 @@ Concrete integration pin mismatch: exit 2 before core dispatch. No task, branch,
 
 - `orchestrator` (person, shape person): Orchestrator. Main agent session with the owner; invokes the CLI and accepts work.
 - `demerzel.cli` (container, shape rectangle): CLI. src/cli.ts; src/cli/: parse arguments, compose adapters, render text or JSON and exit 0, 1 or 2. Technology: Bun / TypeScript.
-- `demerzel.radiantIntegration` (container, shape rectangle): Radiant integration. src/radiant/: dispatch preflight and read-only units query. Uses committed contracts, pin gate and user routing. Technology: TypeScript / Python validators.
+- `demerzel.radiantIntegration` (container, shape rectangle): Radiant integration. src/radiant/: dispatch preflight, read-only units query and doctor pin diagnostics. Uses committed contracts, pin gate and user routing. Technology: TypeScript / Python validators.
 - `radiant` (external-system, shape rectangle): Radiant. Pinned checkout supplies validators, capability catalog and adapters; consumer Git holds contracts. User routing.json is read by its validator. Technology: External / Python >=3.9.
 
 ## Numbered steps
@@ -389,6 +393,52 @@ Human clears startup first. Requires launched and request_sent false; unknown is
 14. `demerzel.core` → `demerzel.registryStore` [data-flow, dashed, crow]: record send outcome
 15. `demerzel.core` → `demerzel.cli` [data-flow, dashed, crow]: TaskView with send outcome
 16. `demerzel.cli` → `orchestrator` [data-flow, dashed, crow]: exit 0 confirmed, or 1 blocked or uncertain
+
+## Legend
+
+- Person - human actor (shape person, kind person)
+- Container (shape rectangle, kind container)
+- External system (dashed outline) (shape rectangle, kind external-system)
+- Datastore (cylinder) (shape storage, kind datastore)
+
+## Relationship key
+
+- `────▶` Synchronous call (solid, filled arrow).
+- `····▷` Asynchronous message (dotted, open arrow).
+- `----<` Data flow (dashed, crow arrow).
+
+# UC-DMZ-07 - diagnose local setup
+
+Doctor reports check status and fixes. No registry access, project lock or change to herdr state.
+
+## Elements
+
+- `owner` (person, shape person): Owner. Human who decides scope, acceptance, startup permissions and worktree discard.
+- `demerzel.cli` (container, shape rectangle): CLI. src/cli.ts; src/cli/: parse arguments, compose adapters, render text or JSON and exit 0, 1 or 2. Technology: Bun / TypeScript.
+- `demerzel.userConfig` (datastore, shape storage): User configuration file. $XDG_CONFIG_HOME/demerzel/config.json or ~/.config/demerzel/config.json. User-owned schema 1, herdr and radiant blocks. Technology: Local JSON.
+- `demerzel.core` (container, shape rectangle): Core. src/core/: resolved tasks, registry, locks, worktrees, preparation and supervision. No Radiant imports. Technology: TypeScript / Bun FFI.
+- `demerzel.herdrBackend` (container, shape rectangle): herdr backend. src/herdr/: implements Core Backend with validated herdr CLI JSON; never creates a project workspace. Technology: TypeScript / subprocess argv.
+- `herdr` (external-system, shape rectangle): herdr. Local session backend, version 0.9.0 or newer. Existing project workspace; unit tabs, panes and agents. Technology: External / herdr >=0.9.0.
+- `demerzel.radiantIntegration` (container, shape rectangle): Radiant integration. src/radiant/: dispatch preflight, read-only units query and doctor pin diagnostics. Uses committed contracts, pin gate and user routing. Technology: TypeScript / Python validators.
+- `radiant` (external-system, shape rectangle): Radiant. Pinned checkout supplies validators, capability catalog and adapters; consumer Git holds contracts. User routing.json is read by its validator. Technology: External / Python >=3.9.
+- `git` (external-system, shape rectangle): git. Local Git executable and consumer repository: committed maps, contracts, refs, branches and worktrees. Technology: External / Git.
+- `claudeCode` (external-system, shape rectangle): Claude Code. Signed-in local harness launched by herdr. Enters the prepared worktree through a printing hook. Technology: External / CLI harness.
+- `codex` (external-system, shape rectangle): Codex. Signed-in local harness launched in the prepared worktree by herdr. Startup update check disabled per launch. Technology: External / CLI harness.
+
+## Numbered steps
+
+1. `owner` → `demerzel.cli` [sync, solid, normal]: doctor with optional --json
+2. `demerzel.cli` → `demerzel.userConfig` [data-flow, dashed, crow]: read session, workspace labels and Radiant root
+3. `demerzel.cli` → `demerzel.core` [sync, solid, normal]: resolve caller and main checkout with Git
+4. `demerzel.cli` → `demerzel.herdrBackend` [sync, solid, normal]: probe configured session and resolve the project workspace
+5. `demerzel.herdrBackend` → `herdr` [sync, solid, normal]: status --json and api snapshot
+6. `herdr` → `demerzel.herdrBackend` [data-flow, dashed, crow]: probe result and snapshot
+7. `demerzel.cli` → `demerzel.radiantIntegration` [sync, solid, normal]: diagnose the consumer Radiant pin
+8. `demerzel.radiantIntegration` → `radiant` [sync, solid, normal]: run the existing read-only pin gate
+9. `demerzel.radiantIntegration` → `git` [sync, solid, normal]: on revision mismatch compare the pin and checkout trees
+10. `demerzel.cli` → `claudeCode` [sync, solid, normal]: read auth status and main checkout trust
+11. `demerzel.cli` → `codex` [sync, solid, normal]: read login status and main checkout trust
+12. `demerzel.cli` → `owner` [data-flow, dashed, crow]: English checks and fixes in text or JSON; exit 0, 1 or 2
 
 ## Legend
 

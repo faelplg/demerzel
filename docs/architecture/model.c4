@@ -1,4 +1,5 @@
 // Current-state model for issue #72, grounded in src/ at de1d2eb.
+// UC-DMZ-07 adds setup diagnosis for issue #79 (Spec 0.23).
 // ADR-0001: pinned shared standard consumption (adr-0001-theme-consumption.md).
 model {
   owner = person 'Owner' {
@@ -50,7 +51,7 @@ model {
       technology 'TypeScript / subprocess argv'
     }
     radiantIntegration = container 'Radiant integration' {
-      description 'src/radiant/: dispatch preflight and read-only units query. Uses committed contracts, pin gate and user routing.'
+      description 'src/radiant/: dispatch preflight, read-only units query and doctor pin diagnostics. Uses committed contracts, pin gate and user routing.'
       technology 'TypeScript / Python validators'
     }
     registryStore = datastore 'Per-project registry' {
@@ -85,7 +86,9 @@ model {
   owner .sync demerzel.cli 'invokes commands and explicit human flags'
   orchestrator .sync demerzel.cli 'dispatches, observes, collects and closes'
   owner .sync herdr 'clears startup prompts in the unit tab'
-  demerzel.cli .sync demerzel.radiantIntegration 'prepares dispatch or lists units'
+  demerzel.cli .sync demerzel.radiantIntegration 'prepares dispatch, lists units or checks the pin for doctor'
+  demerzel.cli .sync claudeCode 'reads login status and main checkout trust for doctor'
+  demerzel.cli .sync codex 'reads login status and main checkout trust for doctor'
   demerzel.cli .sync demerzel.core 'invokes task commands'
   demerzel.cli .data-flow demerzel.userConfig 'loads user configuration'
   demerzel.cli .sync demerzel.herdrBackend 'composes HerdrBackend from herdr config'
@@ -260,6 +263,23 @@ views {
     demerzel.core .data-flow demerzel.registryStore 'record send outcome'
     demerzel.core .data-flow demerzel.cli 'TaskView with send outcome'
     demerzel.cli .data-flow orchestrator 'exit 0 confirmed, or 1 blocked or uncertain'
+    autoLayout LeftRight 280 100
+  }
+  dynamic view uc_dmz_07 {
+    title 'UC-DMZ-07 - diagnose local setup'
+    description 'Doctor reports check status and fixes. No registry access, project lock or change to herdr state.'
+    owner .sync demerzel.cli 'doctor with optional --json'
+    demerzel.cli .data-flow demerzel.userConfig 'read session, workspace labels and Radiant root'
+    demerzel.cli .sync demerzel.core 'resolve caller and main checkout with Git'
+    demerzel.cli .sync demerzel.herdrBackend 'probe configured session and resolve the project workspace'
+    demerzel.herdrBackend .sync herdr 'status --json and api snapshot'
+    herdr .data-flow demerzel.herdrBackend 'probe result and snapshot'
+    demerzel.cli .sync demerzel.radiantIntegration 'diagnose the consumer Radiant pin'
+    demerzel.radiantIntegration .sync radiant 'run the existing read-only pin gate'
+    demerzel.radiantIntegration .sync git 'on revision mismatch compare the pin and checkout trees'
+    demerzel.cli .sync claudeCode 'read auth status and main checkout trust'
+    demerzel.cli .sync codex 'read login status and main checkout trust'
+    demerzel.cli .data-flow owner 'English checks and fixes in text or JSON; exit 0, 1 or 2'
     autoLayout LeftRight 280 100
   }
 }

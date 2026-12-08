@@ -5,6 +5,7 @@ export type Parsed =
   | { command: "dispatch"; json: boolean; unitId: string; rule: string | null; base: string | null; humanApproved: boolean }
   | { command: "resume" | "collect"; json: boolean; id: string }
   | { command: "status"; json: boolean; ids: string[]; all: boolean }
+  | { command: "doctor"; json: boolean }
   | { command: "units"; json: boolean; contract: string | null }
   | { command: "wait"; json: boolean; ids: string[]; timeoutMs: number | null }
   | { command: "close"; json: boolean; id: string; discardWorktree: boolean };
@@ -13,6 +14,7 @@ export type ParseResult = { ok: true; parsed: Parsed } | { ok: false; command: s
 
 export const USAGE = [
   "demerzel --version",
+  "demerzel doctor [--json]",
   "demerzel dispatch <unit-id> [--rule <id>] [--base <ref>] [--human-approved] [--json]",
   "demerzel resume <id> [--json]",
   "demerzel status [<id>...] [--all] [--json]",
@@ -41,6 +43,10 @@ export function parse(argv: readonly string[]): ParseResult {
   const rest = argv.filter((a) => a !== "--json");
   const [command, ...args] = rest;
   const bad = (message: string): ParseResult => ({ ok: false, command: command ?? "", json, message });
+  if (command === "doctor") {
+    if (args.length !== 0) return bad("doctor accepts only --json.");
+    return { ok: true, parsed: { command, json } };
+  }
   const flags = args.filter((a) => a.startsWith("--"));
   const positional: string[] = [];
   let timeoutMs: number | null = null;

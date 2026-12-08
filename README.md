@@ -49,9 +49,16 @@ for the family boundary.
 bun install --frozen-lockfile
 ```
 
-Run the CLI with `bun <demerzel-checkout>/src/cli.ts <command>`, or put
-`src/cli.ts` on your PATH as `demerzel`. Run it from the consumer project, the
-repository with `.radiant.json`.
+Install the CLI as a symlink in a directory already on PATH. For example,
+if `~/.local/bin` exists and is on PATH:
+
+```sh
+ln -s <demerzel-checkout>/src/cli.ts ~/.local/bin/demerzel
+```
+
+From the consumer project containing `.radiant.json`, run `demerzel doctor`
+to check your setup. You can run the executable directly as
+`<demerzel-checkout>/src/cli.ts doctor`.
 
 Two user files configure it, both under `$XDG_CONFIG_HOME` (else `~/.config`):
 
@@ -120,12 +127,17 @@ demerzel units [--contract <path>]
 demerzel wait <id>... [--timeout <ms>]
 demerzel collect <id>
 demerzel close <id> [--discard-worktree]
+demerzel doctor [--json]
 demerzel --version
 ```
 
 Every command but `--version` takes `--json` and returns an envelope with
 `ok`, `command`, `tasks` and `refusal`. `units` also returns `contract`,
 `base` and `units`; `demerzel units --help` describes its options.
+
+`doctor` adds a `checks` list. It reports setup gaps and fixes without
+changing project, user or herdr state. It exits 1 if a check fails and 0
+otherwise. Usage errors exit 2.
 
 A typical run: the orchestrator dispatches the independent units of the
 active contract, waits for them, collects each report, and closes each task

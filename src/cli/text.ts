@@ -1,3 +1,4 @@
+import type { DoctorEnvelope } from "./doctor.ts";
 import type { Envelope, TaskView } from "../core/index.ts";
 import type { UnitsEnvelope } from "../radiant/index.ts";
 
@@ -12,10 +13,20 @@ function line(task: TaskView, command: string): string {
   return parts.join("  ");
 }
 
-export function formatText(envelope: Envelope | UnitsEnvelope): { stdout: string; stderr: string } {
+export function formatText(envelope: Envelope | UnitsEnvelope | DoctorEnvelope): { stdout: string; stderr: string } {
   if (envelope.refusal !== null) {
     const r = envelope.refusal;
+    if (envelope.command === "doctor") return { stdout: "", stderr: `Refusal ${r.code}: ${r.message}\n${r.next}\n` };
     return { stdout: "", stderr: `recusa ${r.code}${r.hold ? " (hold)" : ""}: ${r.message}\npróximo passo: ${r.next}\n` };
+  }
+  if ("checks" in envelope) {
+    const counts = { ok: 0, warn: 0, fail: 0, unknown: 0 };
+    const out = envelope.checks.map(({ id, status, message, fix }) => {
+      counts[status]++;
+      return `${status} ${id}: ${message}${fix === null ? "" : ` Fix: ${fix}`}`.replace(/[\r\n]/g, " ");
+    });
+    out.push(`Checks: ${counts.ok} ok, ${counts.warn} warn, ${counts.fail} fail, ${counts.unknown} unknown.`);
+    return { stdout: `${out.join("\n")}\n`, stderr: "" };
   }
   if ("units" in envelope) {
     const out = [`contract=${envelope.contract}  commit=${envelope.base?.commit}`];
