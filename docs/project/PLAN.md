@@ -1,6 +1,6 @@
 # Plan: Demerzel
 
-Plan revision: 0.19, 2026-12-08
+Plan revision: 0.20, 2026-12-09
 Spec: [revision 0.24](SPEC.md)
 Referência Radiant: 18e9b251e2d2816dc35bba8f317d90c26f2b413f
 
@@ -44,6 +44,9 @@ Revision 0.18 records the setup diagnosis increment and its verification.
 Revision 0.19 accompanies Spec 0.24 and records local verification of the
 English CLI and core messages for
 [faelplg/demerzel#41](https://github.com/faelplg/demerzel/issues/41).
+
+Revision 0.20 moves the owner's `herdr.launch.agy` prerequisite of
+increment 15 to before the unit 2 smoke, per TC-0006 revision 8.
 
 ## Feito
 
@@ -133,7 +136,7 @@ um o lista no contrato como blocker externo.
 | `~/.config/demerzel/config.json` com `herdr.session` e `radiant.root` | Owner, pelo dotfiles | 4 |
 | `~/.config/radiant/routing.json` com Claude Code e Codex | Owner, pelo dotfiles | 5 |
 | Pin do Demerzel igual ao checkout Radiant da máquina | Este repositório | cada Build |
-| Demerzel config.json with herdr.launch.agy (C3), through dotfiles | Owner | Unit 2 |
+| Demerzel config.json with herdr.launch.agy (C3), through dotfiles, with `trusted_workspaces` covering Demerzel's worktrees | Owner | Unit 2 smoke |
 | `/tmp/tecbot-agy/shim/zsh -> /bin/zsh`, recreated after reboot with `mkdir -p /tmp/tecbot-agy/shim && ln -sfn /bin/zsh /tmp/tecbot-agy/shim/zsh` | Owner | Unit 2 |
 | Probes Q3 and Q4 of TC-0006 section 11, recorded in the unit 2 report | Orchestrator with owner | After unit 1, before unit 2 |
 
