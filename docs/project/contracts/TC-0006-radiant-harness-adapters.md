@@ -2,7 +2,15 @@
 
 **Contract ID:** `TC-0006`\
 **Template version:** `0.4`\
-**Contract revision:** 7, 2026-12-09. Revision 7, approved by the owner
+**Contract revision:** 8, 2026-12-09. Revision 8 applies the three
+Copilot threads of the activation PR #88 to the probe and prerequisite
+text, without changing the procedure that ran: the probes run on the agy
+installed at probe time, with its version recorded (1.5.27 on 2026-12-09,
+1.5.23 when this contract was written); Q3b's expected count and the
+section 16 limit become what the probe observed, a plan approval and one
+write approval, plus a folder trust prompt for an untrusted worktree; and
+the owner's `herdr.launch.agy` block (C3) is needed before the unit 2
+smoke, not before its Build, whose tests never read it. Revision 7, approved by the owner
 on 2026-12-09 with the unit 2 activation, adds a `radiant-units` block for
 unit 2 only, so `demerzel units` can read the active contract and
 `demerzel dispatch TC-0006.2` can launch its Build. It changes neither the
@@ -1145,7 +1153,10 @@ so a later rerun by the verifier gives no diff.
 ### Probes for the owner
 
 Run by the orchestrator with the owner present, on the owner's Mac, with
-real agy 1.5.23 and the light `agy` model `gemini-4-hydrogen-low`, in
+the real agy installed at probe time, its version recorded in the unit 2
+report (1.5.23 when this contract was written; revision 8: unit 2 launches
+the installed agy, so evidence on an older binary would test what is not
+used), and the light `agy` model `gemini-4-hydrogen-low`, in
 scratch folders under `/tmp`, never in session `lab`. Each result, with
 the commands' output, goes in the unit 2 report. Q3 can run any time
 before the unit 2 Build; Q4 runs after unit 1 is merged.
@@ -1235,8 +1246,11 @@ grep -qx beta "$Q/repo/.radiant/reports/probe.md" 2>/dev/null && echo "Q3b PASS"
 ```
 
 - PASS: `Q3b PASS`, recorded with "approval asked: yes" or "no". With
-  "yes", a read-only agy unit needs one human approval for its return, a
-  known limit (section 16).
+  "yes", a read-only agy unit needs human approval for its return, a
+  known limit (section 16). Revision 8: on agy 1.5.27 the probe observed
+  a plan approval before any call, then one write approval, the one call
+  this procedure allows, plus a folder trust prompt at start for an
+  untrusted folder; the owner gave exactly those.
 - FAIL: `Q3b FAIL`. A `--mode plan` session cannot write its return even
   with a human approval.
 
@@ -1660,8 +1674,11 @@ Known limitations, to record in the report:
 - read-only roles depend on agy's plan mode; Radiant records that an
   unrecognized mode silently runs in `auto`, so a future agy that renames
   `plan` loses the restriction without an error, until the smoke shows it;
-- the result of probe Q3b: when agy asks before writing the return, a
-  read-only agy unit needs one human approval to finish;
+- the result of probe Q3b (revision 8, agy 1.5.27): a read-only agy unit
+  needs two human approvals to finish, its plan and the write of its
+  return, plus a folder trust prompt when its worktree is not in
+  `trusted_workspaces`; agy persists that trust answer in its global
+  settings;
 - `route.ts` still ignores `vendor` independence; proposed follow-up issue,
   per Radiant's routing note;
 - Demerzel adds `.agents/` to the main checkout's `info/exclude`, shared by
