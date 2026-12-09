@@ -1,9 +1,12 @@
+import { isAbsolute } from "node:path";
+import { guardEnvironment } from "./agy/policy.ts";
 // The herdr configuration is adapter-owned. Validation never reads mapped paths.
 const SESSION = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const CONTROL = /[\x00-\x1f\x7f]/;
-const KNOWN = new Set(["session", "workspace_labels"]);
+const KNOWN = new Set(["session", "workspace_labels", "launch"]);
 
-export type HerdrConfig = { session: string | null; workspace_labels?: Record<string, string> };
+export type AgyConfig = { guard_dir: string; trusted_workspaces?: string[]; auto_approve_allowlist?: boolean; path_prepend?: string[]; env?: Record<string, string> };
+export type HerdrConfig = { launch?: { agy?: AgyConfig }; session: string | null; workspace_labels?: Record<string, string> };
 
 export function parseHerdrConfig(block: Record<string, unknown> | null): { ok: true; config: HerdrConfig } | { ok: false; message: string } {
   if (block === null) return { ok: true, config: { session: null } };
@@ -21,6 +24,40 @@ export function parseHerdrConfig(block: Record<string, unknown> | null): { ok: t
       if (typeof value !== "string" || [...value].length < 1 || [...value].length > 128 || CONTROL.test(value) || value.trim() !== value) return invalid("label must be a string of 1 to 128 characters without control characters or surrounding whitespace");
     }
     config.workspace_labels = labels as Record<string, string>;
+  }
+  if (Object.hasOwn(block, "launch")) {
+    const launch = block["launch"];
+    const invalid = (key: string, rule: string) => ({ ok: false as const, message: `herdr.launch ${key}: ${rule}` });
+    const object = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
+    const path = (v: unknown): v is string => typeof v === "string" && isAbsolute(v) && !CONTROL.test(v);
+    if (!object(launch)) return invalid("", "must be an object");
+    for (const key of Object.keys(launch)) if (key !== "agy") return invalid(JSON.stringify(key), "unknown key");
+    config.launch = {};
+    if (Object.hasOwn(launch, "agy")) {
+      const agy = launch["agy"];
+      if (!object(agy)) return invalid("agy", "must be an object");
+      const known = new Set(["guard_dir", "trusted_workspaces", "auto_approve_allowlist", "path_prepend", "env"]);
+      for (const key of Object.keys(agy)) if (!known.has(key)) return invalid(`agy ${JSON.stringify(key)}`, "unknown key");
+      if (!path(agy["guard_dir"])) return invalid("agy.guard_dir", "must be an absolute path without control characters");
+      for (const key of ["trusted_workspaces", "path_prepend"]) {
+        if (!Object.hasOwn(agy, key)) continue;
+        const list = agy[key];
+        if (!Array.isArray(list)) return invalid(`agy.${key}`, "must be an array of absolute paths");
+        for (const [i, item] of list.entries()) if (!path(item) || (key === "path_prepend" && item.includes(":"))) return invalid(`agy.${key}[${i}]`, "must be an absolute path without control characters or a path separator colon");
+        if (key === "trusted_workspaces" && new Set(list).size !== list.length) return invalid(`agy.${key}`, "must contain unique paths");
+      }
+      if (Object.hasOwn(agy, "auto_approve_allowlist") && typeof agy["auto_approve_allowlist"] !== "boolean") return invalid("agy.auto_approve_allowlist", "must be a boolean");
+      if (Object.hasOwn(agy, "env")) {
+        const env = agy["env"];
+        if (!object(env)) return invalid("agy.env", "must be an object");
+        const reserved: readonly string[] = ["PATH", guardEnvironment.autoApprove, ...guardEnvironment.cleared];
+        for (const [key, value] of Object.entries(env)) {
+          if (!/^[A-Z_][A-Z0-9_]*$/.test(key) || reserved.includes(key)) return invalid(`agy.env ${JSON.stringify(key)}`, "must be an uppercase environment name other than reserved variables");
+          if (typeof value !== "string" || CONTROL.test(value)) return invalid(`agy.env ${JSON.stringify(key)}`, "must be a string without control characters");
+        }
+      }
+      config.launch.agy = agy as AgyConfig;
+    }
   }
   return { ok: true, config };
 }

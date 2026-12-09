@@ -4,7 +4,7 @@ import type { Config } from "../core/config.ts";
 import type { Env } from "../core/env.ts";
 import { git } from "../core/git.ts";
 import type { Task } from "../core/types.ts";
-import { readCatalog } from "./catalog.ts";
+import { readCatalog, type LaunchFacts } from "./catalog.ts";
 import { parseRadiantConfig, radiantConfigNext } from "./config.ts";
 import { projectPath, readBaseMap } from "./project.ts";
 import { route } from "./route.ts";
@@ -17,7 +17,7 @@ import { checkProject, checkRouting, checkUnits, type Failure } from "./validato
 // stops at the first one: the gate, `units` and `routing` run at most once.
 
 export type DispatchRequest = { unitId: string; rule: string | null; base: string | null; humanApproved: boolean };
-export type Prepared = { ok: true; task: Task } | { ok: false; outcome: Outcome };
+export type Prepared = { ok: true; task: Task; backend: Backend } | { ok: false; outcome: Outcome };
 
 const C = "dispatch";
 const UNIT_ID = /^(TC-\d{4})\.[1-9]\d*$/;
@@ -26,7 +26,7 @@ function stop(failure: Failure): Prepared {
   return { ok: false, outcome: refuse(C, failure.code, failure.message, failure.next, failure.hold ?? false) };
 }
 
-export function prepareDispatch(request: DispatchRequest, ctx: { cwd: string; env: Env; backend: Backend; config: Config }): Prepared {
+export function prepareDispatch(request: DispatchRequest, ctx: { cwd: string; env: Env; backendFactory: (facts: LaunchFacts) => Backend; config: Config }): Prepared {
   const { env } = ctx;
 
   // Spec 3, item 1: the root of the caller checkout.
@@ -100,13 +100,14 @@ export function prepareDispatch(request: DispatchRequest, ctx: { cwd: string; en
   // Spec 3, item 6.
   const catalog = readCatalog(root, rule.use.map((c) => c.harness));
   if (!catalog.ok) return stop(catalog.failure);
+  const backend = ctx.backendFactory(catalog.catalog.facts);
   const chosen = route({
     candidates: rule.use,
     unit,
     roleDefault: catalog.catalog.roles.get(unit.role) ?? null,
     order: catalog.catalog.order,
     adapters: catalog.catalog.adapters,
-    supports: (harness) => ctx.backend.supportsHarness(harness),
+    supports: (harness) => backend.harnessSupport(harness),
   });
   if (!chosen.ok) {
     return stop({
@@ -150,5 +151,5 @@ export function prepareDispatch(request: DispatchRequest, ctx: { cwd: string; en
   };
   if (chosen.effort !== null) task.effort = chosen.effort;
   if (rule.approval === "human") task.approval = "human";
-  return { ok: true, task };
+  return { ok: true, task, backend };
 }

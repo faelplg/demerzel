@@ -1,3 +1,6 @@
+import { readCatalog } from "../../src/radiant/catalog.ts";
+import { parseHerdrConfig } from "../../src/herdr/config.ts";
+// For manual agy runs use DEMERZEL_SMOKE_COUNT=1; each launch may need human approval.
 // Verification 8 of the Spec, TC-0002 section 11: Claude Code and Codex
 // launched by the Demerzel through a real herdr, run by the orchestrator
 // with the owner present. It spends model calls and the harnesses may ask
@@ -26,10 +29,15 @@ if (repo === undefined || repo === "") throw new Error("defina DEMERZEL_SMOKE_RE
 const count = Number(process.env["DEMERZEL_SMOKE_COUNT"] ?? "5");
 const waitMs = Number(process.env["DEMERZEL_SMOKE_WAIT_MS"] ?? "900000");
 const harnesses = (process.env["DEMERZEL_SMOKE_HARNESSES"] ?? "codex,claude-code").split(",");
-const MODELS: Record<string, { model: string; effort: string }> = {
-  codex: { model: "gpt-6.1-sol", effort: "low" },
-  "claude-code": { model: "claude-sonnet-5-5", effort: "low" },
-};
+const radiant = process.env["DEMERZEL_RADIANT_ROOT"];
+if (!radiant) throw new Error("Set DEMERZEL_RADIANT_ROOT to the pinned checkout.");
+const catalog = readCatalog(radiant, harnesses);
+if (!catalog.ok) throw new Error(catalog.failure.message);
+const facts = catalog.catalog.facts;
+const smokeConfig = process.env["DEMERZEL_SMOKE_CONFIG"];
+const parsedHerdr = parseHerdrConfig(smokeConfig ? JSON.parse(readFileSync(smokeConfig, "utf8")).herdr : null);
+if (!parsedHerdr.ok) throw new Error(parsedHerdr.message);
+const prefix = (harness: string) => harness.replace(/[^A-Za-z0-9._-]/g, "-");
 
 const SHORT = "docs/smoke-short.md";
 const LONG = "docs/smoke-long.md";
@@ -115,8 +123,8 @@ serverEnv["XDG_CONFIG_HOME"] = configHome;
 
 const env: Env = { ...serverEnv, XDG_STATE_HOME: stateHome, XDG_CONFIG_HOME: configHome };
 mkdirSync(join(configHome, "demerzel"), { recursive: true });
-writeFileSync(join(configHome, "demerzel", "config.json"), JSON.stringify({ schema: 1, herdr: { session } }));
-const backend: Backend = new HerdrBackend(env, { session });
+writeFileSync(join(configHome, "demerzel", "config.json"), JSON.stringify({ schema: 1, herdr: { ...parsedHerdr.config, session } }));
+const backend: Backend = new HerdrBackend(env, { ...parsedHerdr.config, session }, facts);
 const ctx = { cwd: repo, env, backend, lockIntervalMs: 50, waitIntervalMs: 2000 };
 const cliPath = join(import.meta.dir, "..", "..", "src", "cli.ts");
 
@@ -147,16 +155,17 @@ const cli = async (...args: string[]) => {
 const versionOf = (cmd: string[]) => Bun.spawnSync(cmd, { stdout: "pipe", stderr: "pipe" }).stdout.toString().trim();
 
 function taskFor(harness: string, id: string, pointer: string) {
-  const m = MODELS[harness] ?? { model: "", effort: "" };
+  const model = catalog.ok ? catalog.catalog.adapters.get(harness)?.models["light"] : undefined;
+  if (!model) throw new Error(`No light model for ${harness}`);
   return {
     id,
     harness,
-    model: m.model,
-    effort: m.effort,
+    model,
+    ...(facts.harnesses.get(harness)?.efforts.length ? { effort: "low" } : {}),
     branch: `smoke/${id}`,
     writes: [`smoke/${id}/`],
     dependsOn: [],
-    request: { role: "radiant-dev", pointers: [{ label: "tarefa", path: pointer }] },
+    request: { role: process.env["DEMERZEL_SMOKE_ROLE"] ?? "radiant-dev", pointers: [{ label: "tarefa", path: pointer }] },
     returnPath: `.radiant/reports/${id}.md`,
     provenance: { smoke: run },
   };
@@ -188,7 +197,7 @@ try {
   // intervention is needed whenever the request did not arrive at dispatch.
   for (const harness of harnesses) {
     for (let i = 1; i <= count; i++) {
-      const id = `SMK-${run}-${harness === "codex" ? "x" : "c"}${i}`;
+      const id = `SMK-${run}-${prefix(harness)}${i}`;
       const started = Date.now();
       const d = await dispatch({ task: taskFor(harness, id, SHORT), humanApproved: false }, ctx);
       const t = d.envelope.tasks[0];
@@ -211,7 +220,7 @@ try {
   // and close of the first is refused in that same interval.
   const concurrentIds: string[] = [];
   for (const harness of harnesses) {
-    const id = `SMK-${run}-${harness === "codex" ? "x" : "c"}long`;
+    const id = `SMK-${run}-${prefix(harness)}long`;
     const d = await dispatch({ task: taskFor(harness, id, LONG), humanApproved: false }, ctx);
     ids.push(id); concurrentIds.push(id);
     if (d.envelope.refusal) throw new Error(`Concurrent dispatch refused: ${d.envelope.refusal.code}`);
@@ -221,8 +230,8 @@ try {
   const shared = concurrent.envelope.tasks.every((t) => t.backend_ids.workspace === projectWorkspace && concurrentSnapshot.tabs.some((tab) => tab.id === t.backend_ids.tab && tab.workspace === projectWorkspace));
   const bothWorking = concurrent.envelope.tasks.length === 2 && concurrent.envelope.tasks.every((t) => t.agent === "working");
   const protectedClose = await close({ id: concurrentIds[0]!, discardWorktree: false }, ctx);
-  (report["concurrency"] as unknown[]).push({ ids: concurrentIds, shared_workspace: shared, both_working: bothWorking, close_first: protectedClose.envelope.refusal?.code });
-  if (!shared || !bothWorking || protectedClose.envelope.refusal?.code !== "task-working") throw new Error("Both harnesses must coexist as working tabs in the project workspace");
+  (report["concurrency"] as unknown[]).push({ ids: concurrentIds, shared_workspace: shared, both_working: harnesses.length < 2 ? null : bothWorking, close_first: protectedClose.envelope.refusal?.code });
+  if (!shared || (harnesses.length >= 2 ? !bothWorking : !concurrent.envelope.tasks.every((t) => t.agent === "working")) || protectedClose.envelope.refusal?.code !== "task-working") throw new Error("Both harnesses must coexist as working tabs in the project workspace");
   save();
 
   // Returns through the CLI. The harnesses may ask to write the file; the
@@ -243,7 +252,7 @@ try {
   // agent started, in its own worktree.
   const preparedIds: string[] = [];
   for (const harness of harnesses) {
-    const id = `SMK-${run}-${harness === "codex" ? "x" : "c"}prep`;
+    const id = `SMK-${run}-${prefix(harness)}prep`;
     const d = await dispatch({ task: taskFor(harness, id, PREPARED), humanApproved: false }, ctx);
     ids.push(id);
     preparedIds.push(id);

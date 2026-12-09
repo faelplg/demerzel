@@ -137,6 +137,7 @@ describe("what the check compares", () => {
     expect(check).toEqual({
       agentName: r.agent_name,
       harness: "claude-code",
+      preparation: r.preparation,
       branch: r.branch,
       baseCommit: r.base.commit,
       worktreePath: r.worktree,

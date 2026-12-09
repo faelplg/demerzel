@@ -13,7 +13,7 @@ export type RouteInput = {
   // agents.json "capabilities", from the highest to the lowest.
   order: string[];
   adapters: ReadonlyMap<string, Adapter>;
-  supports: (harness: string) => boolean;
+  supports: (harness: string) => { ok: true } | { ok: false; reason: string };
 };
 
 export type Route =
@@ -31,8 +31,9 @@ export function route(input: RouteInput): Route {
   let onlyCapability = false;
   for (const candidate of input.candidates) {
     const name = candidate.harness;
-    if (!input.supports(name)) {
-      reasons.push(`${name}: not supported by the backend`);
+    const support = input.supports(name);
+    if (!support.ok) {
+      reasons.push(support.reason);
       continue;
     }
     const adapter = input.adapters.get(name);

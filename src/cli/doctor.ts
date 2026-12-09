@@ -91,7 +91,7 @@ async function herdrChecks(block: Record<string, unknown> | null, env: Env, chec
 
   const { session } = config.config;
   const command = session === null ? "herdr" : `herdr --session ${session}`;
-  const backend = new HerdrBackend(env, config.config);
+  const backend = new HerdrBackend(env, config.config, { harnesses: new Map(), access: new Map() });
   const probe = await backend.probe();
   if (!probe.running) return [{
     id: "herdr", status: "fail", message: `Could not confirm a running herdr server in ${session ?? "the default session"}.`,

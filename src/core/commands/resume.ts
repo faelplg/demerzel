@@ -50,6 +50,7 @@ export async function resume(id: string, ctx: Context): Promise<Outcome> {
       check = await ctx.backend.verifyLaunch({
         agentName: record.agent_name,
         harness: record.harness,
+        preparation: record.preparation,
         branch: record.branch,
         baseCommit: record.base.commit,
         worktreePath: record.worktree,

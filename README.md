@@ -10,7 +10,7 @@ and reads its report with `collect`.
 
 Today the tasks come from the units of a
 [Radiant](https://github.com/faelplg/radiant) Task Contract, the agents are
-Claude Code and Codex, and each session runs in [herdr](https://herdr.dev).
+Claude Code, Codex and agy, and each session runs in [herdr](https://herdr.dev).
 The core in `src/core/` knows none of Radiant; the Radiant integration in
 `src/radiant/` turns a unit into a task, and herdr sits behind Demerzel's own
 backend interface.
@@ -37,8 +37,9 @@ for the family boundary.
 - macOS or Linux
 - Bun 1.4.2 or newer, and git
 - herdr 0.9.0 or newer, with its server running
-- Claude Code and Codex installed and signed in, with the project's main
-  checkout trusted once in each
+- The selected CLI harness installed and signed in: Claude Code, Codex or
+  Antigravity CLI (`agy`), with the project checkout trusted as needed
+- For agy, the user-owned executable `agy-guard.py` and `hooks.json`
 - python3 3.9 or newer, for the Radiant validators
 - A Radiant checkout at the same commit as the consumer's pin in
   `.radiant.json`
@@ -69,7 +70,14 @@ Two user files configure it, both under `$XDG_CONFIG_HOME` (else `~/.config`):
   "schema": 1,
   "herdr": {
     "session": "lab",
-    "workspace_labels": { "/path/to/main-checkout": "custom-project-label" }
+    "workspace_labels": { "/path/to/main-checkout": "custom-project-label" },
+    "launch": { "agy": {
+      "guard_dir": "/absolute/path/to/user-guard",
+      "trusted_workspaces": ["/absolute/path/to/trusted-project"],
+      "auto_approve_allowlist": false,
+      "path_prepend": ["/absolute/path/to/compatible-shell-shim"],
+      "env": { "LC_ALL": "C" }
+    } }
   },
   "radiant": {
     "root": "/absolute/path/to/radiant",
@@ -82,6 +90,15 @@ Two user files configure it, both under `$XDG_CONFIG_HOME` (else `~/.config`):
 it, herdr uses its default session. Optional `herdr.workspace_labels` maps
 main checkout real paths to custom workspace labels. `branch_prefix` defaults
 to `radiant/`.
+
+`herdr.launch.agy` is required only for adapters whose `cli` is `agy`.
+Demerzel writes session-only settings outside the worktree and installs and
+checks the user's own guard before opening the tab. It copies `hooks.json` and
+never replaces `agy-guard.py` or the user's allowlist. Auto-approval defaults
+to off. The optional environment values appear in argv and the registry;
+keep secrets out of them. `PATH` and guard override names are reserved.
+Read roles start with exactly `--mode plan`; plan and return-file approvals
+can still require a human. Demerzel never answers permission prompts.
 
 `radiant/routing.json` holds the routing rules, in the format of Radiant's
 [routing](https://github.com/faelplg/radiant/blob/main/docs/routing.md). A rule

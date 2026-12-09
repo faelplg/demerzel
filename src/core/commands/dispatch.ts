@@ -24,8 +24,9 @@ export async function dispatch(input: DispatchInput, ctx: Context): Promise<Outc
   const parsed = parseTask(input.task);
   if (!parsed.ok) return refuse(C, "task-invalid", parsed.message, "Fix the task and dispatch again.");
   const task = parsed.task;
-  if (!ctx.backend.supportsHarness(task.harness)) {
-    return refuse(C, "task-invalid", `the backend does not launch harness ${task.harness}`, "Use a harness that the backend launches.");
+  const support = ctx.backend.harnessSupport(task.harness);
+  if (!support.ok) {
+    return refuse(C, "task-invalid", support.reason, "Use a harness that the backend launches.");
   }
 
   const first = await lock(C, ctx, registry);
@@ -107,6 +108,8 @@ export async function dispatch(input: DispatchInput, ctx: Context): Promise<Outc
       baseCommit: base.commit,
       worktreePath: worktree,
       mainCheckout: project.mainCheckout,
+      role: task.request.role,
+      logDir: join(registry.logsDir, task.id),
     };
     const preparation = ctx.backend.prepare(plan);
     const record: TaskRecord = {
@@ -230,6 +233,7 @@ export async function dispatch(input: DispatchInput, ctx: Context): Promise<Outc
       ctx.trace?.("wrote:prepared");
     }
 
+    let preparationError: string | null = null;
     let launch;
     try {
       launch = await ctx.backend.launch(plan, preparation, (resource) => {
@@ -239,10 +243,21 @@ export async function dispatch(input: DispatchInput, ctx: Context): Promise<Outc
         record.history.push(entry("created", { ...resource }));
         registry.write(record);
         ctx.trace?.(`wrote:created:${resource.kind}`);
+      }, (patch) => {
+        if (preparationError !== null) return;
+        const repeated = Object.keys(patch).find((key) => Object.hasOwn(record.preparation, key));
+        if (repeated !== undefined) {
+          preparationError = `preparation key already recorded: ${repeated}`;
+          return;
+        }
+        Object.assign(record.preparation, patch);
+        registry.write(record);
+        ctx.trace?.("wrote:preparation");
       });
     } catch (error) {
       launch = { kind: "failed" as const, reason: backendErrorDetail(error), ids: record.backend_ids };
     }
+    if (preparationError !== null) return failLaunch(preparationError, "core");
     if (launch.kind === "failed") return failLaunch(launch.reason, "backend");
     if (launch.kind === "blocked") {
       record.request_sent = false;

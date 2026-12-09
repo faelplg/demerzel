@@ -51,6 +51,8 @@ export type LaunchPlan = {
   baseCommit: string;
   worktreePath: string;
   mainCheckout: string;
+  role: string;
+  logDir: string;
 };
 
 // What the backend decides before any effect, so the core can record it in
@@ -70,14 +72,14 @@ export type SendOutcome = "sent" | "not-ready" | "unknown";
 
 // Spec 2.5, revision 0.10: what the launch check compares, taken from the
 // plan at launch and from the record at resume.
-export type LaunchCheck = Pick<LaunchPlan, "agentName" | "harness" | "branch" | "baseCommit" | "worktreePath" | "mainCheckout">;
+export type LaunchCheck = Pick<LaunchPlan, "agentName" | "harness" | "branch" | "baseCommit" | "worktreePath" | "mainCheckout"> & { preparation: Record<string, unknown> };
 
 // The check only reads. A backend failure while reading is a BackendError,
 // never a mismatch, so resume can refuse it without effect.
 export type CheckOutcome = { ok: true } | { ok: false; reason: string };
 
 export interface Backend {
-  supportsHarness(harness: string): boolean;
+  harnessSupport(harness: string): CheckOutcome;
   probe(): Promise<Probe>;
   snapshot(): Promise<Snapshot>;
   resolveWorkspace(mainCheckout: string, snapshot: Snapshot): WorkspaceLookup;
@@ -86,7 +88,7 @@ export interface Backend {
   // core records it before the backend moves on. Since Spec 0.15 the core
   // creates the branch and the worktree before launch, so a backend only
   // opens the session and starts the agent.
-  launch(plan: LaunchPlan, preparation: Preparation, onCreated: (resource: Created) => void): Promise<LaunchOutcome>;
+  launch(plan: LaunchPlan, preparation: Preparation, onCreated: (resource: Created) => void, onPreparation?: (patch: Record<string, unknown>) => void): Promise<LaunchOutcome>;
   // The launch postcondition of Spec 2.5, used by launch after agent start
   // and by resume right before it sends.
   verifyLaunch(check: LaunchCheck): Promise<CheckOutcome>;

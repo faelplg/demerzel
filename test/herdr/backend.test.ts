@@ -1,3 +1,4 @@
+import { launchFacts } from "./helpers/facts.ts";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -20,7 +21,7 @@ beforeEach(() => {
 });
 afterEach(() => sb.cleanup());
 
-const herdr = (session: string | null = "dz-test", options = {}) => new HerdrBackend(fake.env, { session }, { postconditionWaitMs: 200, ...options });
+const herdr = (session: string | null = "dz-test", options = {}) => new HerdrBackend(fake.env, { session }, launchFacts(), { postconditionWaitMs: 200, ...options });
 const ctx = (backend: HerdrBackend) => ({ cwd: sb.repo, env: fake.env, backend, lockIntervalMs: 10, waitIntervalMs: 5 });
 
 function plan(overrides: Partial<LaunchPlan> = {}): LaunchPlan {
@@ -37,6 +38,8 @@ function plan(overrides: Partial<LaunchPlan> = {}): LaunchPlan {
     baseCommit: base,
     worktreePath: join(sb.root, "wt", "TC-0099.1"),
     mainCheckout: sb.repo,
+    role: "radiant-dev",
+    logDir: join(sb.root, "logs"),
     ...overrides,
   };
 }
@@ -79,7 +82,7 @@ describe("configuration and session (H1)", () => {
     for (const call of calls) expect(call.slice(0, 2)).toEqual(["--session", "dz-test"]);
 
     const plain = installFakeHerdr(join(sb.root, "plain"), sb.env);
-    await new HerdrBackend(plain.env, { session: null }).probe();
+    await new HerdrBackend(plain.env, { session: null }, launchFacts()).probe();
     for (const call of plain.calls()) expect(call).not.toContain("--session");
   });
 });
@@ -97,7 +100,7 @@ describe("probe (H2)", () => {
     expect(stopped.detail).toContain("herdr server is stopped");
     const empty = join(sb.root, "empty-bin");
     mkdirSync(empty);
-    const missing = await new HerdrBackend({ ...fake.env, PATH: empty }, { session: null }).probe();
+    const missing = await new HerdrBackend({ ...fake.env, PATH: empty }, { session: null }, launchFacts()).probe();
     expect(missing.running).toBe(false);
     expect(missing.detail).toContain("herdr");
   });
@@ -383,7 +386,7 @@ describe("prepare (H4)", () => {
   // Q3). Fails if constructor, toString or __proto__ pass as supported.
   test.each(["constructor", "toString", "__proto__"])("%s is not a harness", (name) => {
     const be = herdr();
-    expect(be.supportsHarness(name)).toBe(false);
+    expect(be.harnessSupport(name).ok).toBe(false);
     expect(be.prepare(plan({ harness: name, effort: "low" })).effort.applied).toBeNull();
   });
 
@@ -392,7 +395,7 @@ describe("prepare (H4)", () => {
     expect(be.prepare(plan({ effort: "xhigh" })).effort).toEqual({ applied: "xhigh", omittedReason: null });
     expect(be.prepare(plan({ effort: "max" })).effort.applied).toBeNull();
     expect(be.prepare(plan({ harness: "claude-code", effort: "max" })).effort.applied).toBe("max");
-    expect(be.prepare(plan({ harness: "claude-code", effort: "minimal" })).effort.omittedReason).toContain("has not been verified");
+    expect(be.prepare(plan({ harness: "claude-code", effort: "minimal" })).effort.omittedReason).toContain("is not in the adapter efforts");
     expect(be.prepare(plan({ effort: null })).effort).toEqual({ applied: null, omittedReason: null });
   });
 

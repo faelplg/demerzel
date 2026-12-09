@@ -338,7 +338,7 @@ describe("AC3 English routing, approval and report refusals (I8, I9, I10)", () =
     writeRouting(sb, { schema: 1, rules: [], default: [{ harness: "claude-code" }] });
     const be = new FakeBackend(sb.env, { script: { modes: { codex: "worktree-first" } } });
     const r = await refused("no-viable-candidate", (b) => attempt(sb, b), be);
-    expect(r.envelope.refusal?.message).toContain("claude-code: not supported by the backend");
+    expect(r.envelope.refusal?.message).toContain("no fake backend mode for claude-code");
   });
 
   // Protects: I9, a rule with approval human needs --human-approved.

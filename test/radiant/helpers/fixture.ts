@@ -131,7 +131,7 @@ export async function attempt(sb: Sandbox, be: FakeBackend, overrides: Partial<D
   const config = loadConfig(env);
   if (!config.ok) return refuse("dispatch", "config-invalid", config.message, "");
   const req = request(overrides);
-  const prepared = prepareDispatch(req, { cwd, env, backend: be, config: config.config });
+  const prepared = prepareDispatch(req, { cwd, env, backendFactory: () => be, config: config.config });
   if (!prepared.ok) return prepared.outcome;
   return dispatch({ task: prepared.task, humanApproved: req.humanApproved }, context(sb, be, { env, cwd }));
 }

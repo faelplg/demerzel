@@ -47,11 +47,11 @@ model {
       }
     }
     herdrBackend = container 'herdr backend' {
-      description 'src/herdr/: implements Core Backend with validated herdr CLI JSON; never creates a project workspace.'
+      description 'src/herdr/: implements Core Backend from adapter launch facts; prepares agy settings and installs the user guard; validated herdr CLI JSON; never creates a project workspace.'
       technology 'TypeScript / subprocess argv'
     }
     radiantIntegration = container 'Radiant integration' {
-      description 'src/radiant/: dispatch preflight, read-only units query and doctor Python version and pin diagnostics. Uses committed contracts, pin gate and user routing.'
+      description 'src/radiant/: dispatch preflight, read-only units query and doctor Python version and pin diagnostics. Uses committed contracts, pin gate and user routing; catalog includes adapter cli and efforts and role access.'
       technology 'TypeScript / Python validators'
     }
     registryStore = datastore 'Per-project registry' {
@@ -59,7 +59,7 @@ model {
       technology 'Local JSON and filesystem'
     }
     userConfig = datastore 'User configuration file' {
-      description '$XDG_CONFIG_HOME/demerzel/config.json or ~/.config/demerzel/config.json. User-owned schema 1, herdr and radiant blocks.'
+      description '$XDG_CONFIG_HOME/demerzel/config.json or ~/.config/demerzel/config.json. User-owned schema 1, herdr including herdr.launch, and radiant blocks.'
       technology 'Local JSON'
     }
   }
@@ -68,7 +68,7 @@ model {
     technology 'External / herdr >=0.9.0'
   }
   radiant = external-system 'Radiant' {
-    description 'Pinned checkout supplies validators, capability catalog and adapters; consumer Git holds contracts. User routing.json is read by its validator.'
+    description 'Pinned checkout supplies validators, capability catalog, adapter cli and efforts and role access; consumer Git holds contracts. User routing.json is read by its validator.'
     technology 'External / Python >=3.9'
   }
   git = external-system 'git' {
@@ -83,6 +83,14 @@ model {
     description 'Signed-in local harness launched in the prepared worktree by herdr. Startup update check disabled per launch.'
     technology 'External / CLI harness'
   }
+  agy = external-system 'Antigravity CLI (agy)' {
+    description 'Local CLI harness; read roles start with --mode plan and session-only settings.'
+    technology 'External / CLI harness'
+  }
+  agyGuard = external-system 'User agy guard hook' {
+    description 'User-owned agy-guard.py and hooks.json; decides tool calls, never replaced by Demerzel.'
+    technology 'External / local hook'
+  }
   owner .sync demerzel.cli 'invokes commands and explicit human flags'
   orchestrator .sync demerzel.cli 'dispatches, observes, collects and closes'
   owner .sync herdr 'clears startup prompts in the unit tab'
@@ -91,7 +99,7 @@ model {
   demerzel.cli .sync codex 'reads login status and main checkout trust for doctor'
   demerzel.cli .sync demerzel.core 'invokes task commands'
   demerzel.cli .data-flow demerzel.userConfig 'loads user configuration'
-  demerzel.cli .sync demerzel.herdrBackend 'composes HerdrBackend from herdr config'
+  demerzel.cli .sync demerzel.herdrBackend 'composes HerdrBackend from herdr config and adapter launch facts'
   demerzel.radiantIntegration .sync radiant 'runs read-only validators and reads adapter catalog'
   demerzel.radiantIntegration .sync git 'reads base map, contract and report-ignore rule'
   demerzel.radiantIntegration .sync demerzel.core 'uses registry observation and Git helpers for units'
@@ -102,6 +110,10 @@ model {
   demerzel.herdrBackend .sync herdr 'probes, snapshots, creates tabs, starts and prompts agents, closes tabs'
   demerzel.herdrBackend .sync git 'checks Claude Code launch identity'
   herdr .async claudeCode 'starts harness and delivers pointer-only request'
+  demerzel.herdrBackend .sync agyGuard 'copies hooks.json into the worktree and writes its flag file'
+  agy .sync agyGuard 'asks before every tool call'
+  herdr .async agy 'starts harness and delivers pointer-only request'
+  agy .data-flow demerzel.registryStore 'writes return report in task worktree'
   herdr .async codex 'starts harness and delivers pointer-only request'
   claudeCode .data-flow demerzel.registryStore 'writes return report in task worktree'
   codex .data-flow demerzel.registryStore 'writes return report in task worktree'
@@ -125,7 +137,7 @@ views {
   view index {
     title 'Demerzel context'
     description 'Current local actors and external dependencies. Read README.md and generated/text-alternatives.md with this view.'
-    include owner, orchestrator, demerzel, herdr, radiant, git, claudeCode, codex
+    include owner, orchestrator, demerzel, herdr, radiant, git, claudeCode, codex, agy, agyGuard
     include demerzel -> git with {
       title 'reads committed inputs and manages worktrees'
     }
@@ -134,7 +146,7 @@ views {
   view containers {
     title 'Demerzel containers'
     description 'Module boundaries in one CLI process; registry and user configuration are local files. No queue or event service.'
-    include owner, orchestrator, demerzel, demerzel.cli, demerzel.core, demerzel.herdrBackend, demerzel.radiantIntegration, demerzel.registryStore, demerzel.userConfig, herdr, radiant, git, claudeCode, codex
+    include owner, orchestrator, demerzel, demerzel.cli, demerzel.core, demerzel.herdrBackend, demerzel.radiantIntegration, demerzel.registryStore, demerzel.userConfig, herdr, radiant, git, claudeCode, codex, agy, agyGuard
     style demerzel {
       notation 'System boundary (dashed group)'
       color boundary
@@ -169,7 +181,7 @@ views {
     demerzel.radiantIntegration .sync radiant 'pin gate on caller checkout'
     radiant .data-flow demerzel.radiantIntegration 'validated pin'
     demerzel.radiantIntegration .sync git 'resolve base; read committed base map and contract'
-    demerzel.radiantIntegration .sync radiant 'units of committed contract, routing and catalog'
+    demerzel.radiantIntegration .sync radiant 'units of committed contract, routing and catalog with cli, efforts and role access'
     radiant .data-flow demerzel.radiantIntegration 'validated unit, rule and catalog'
     demerzel.radiantIntegration .sync git 'check report ignore'
     demerzel.radiantIntegration .data-flow demerzel.cli 'resolved Task and provenance'
@@ -181,7 +193,10 @@ views {
     demerzel.core .sync git 'when preparation is configured: after committed argv runs in worktree under task lock, check branch and HEAD identity'
     demerzel.core .data-flow demerzel.registryStore 'when preparation is configured: retake project lock, record results and prepared'
     demerzel.core .sync demerzel.herdrBackend 'launch, record resources and send request'
-    demerzel.herdrBackend .sync herdr 'create unit tab and start Codex; prompt until working or blocked'
+    demerzel.herdrBackend .sync agyGuard 'when the cli is agy: write agy settings, install and check the user guard'
+    demerzel.herdrBackend .data-flow demerzel.registryStore 'when the cli is agy: persist hooks SHA-256 before the tab'
+    demerzel.herdrBackend .sync herdr 'when the cli is agy: create unit tab with configured env and start agy with --settings, read role mode and --model'
+    demerzel.herdrBackend .sync herdr 'otherwise: create unit tab and start Codex; prompt until working or blocked'
     herdr .async codex 'start harness and deliver pointer-only request'
     herdr .data-flow demerzel.herdrBackend 'confirmed resource IDs and prompt outcome'
     demerzel.core .data-flow demerzel.registryStore 'record launched and request_sent'
@@ -251,8 +266,9 @@ views {
     orchestrator .sync demerzel.cli 'resume task ID'
     demerzel.cli .sync demerzel.core 'resume under project and task locks'
     demerzel.core .data-flow demerzel.registryStore 'read stored request'
-    demerzel.core .sync demerzel.herdrBackend 'probe, snapshot and verify launch before send'
+    demerzel.core .sync demerzel.herdrBackend 'probe, snapshot and verify recorded cli: Claude Code identity or agy guard files before send'
     demerzel.herdrBackend .sync herdr 'read agent state and Claude Code foreground cwd'
+    demerzel.herdrBackend .sync agyGuard 'when recorded cli is agy: check guard files and recorded hooks SHA-256'
     demerzel.herdrBackend .sync git 'Claude Code only: verify branch and worktree HEAD at base'
     demerzel.herdrBackend .data-flow demerzel.core 'not blocked and launch identity verified'
     demerzel.core .data-flow demerzel.registryStore 'record send-started'
@@ -267,7 +283,7 @@ views {
   }
   dynamic view uc_dmz_07 {
     title 'UC-DMZ-07 - diagnose local setup'
-    description 'Doctor reports check status and fixes. No registry access, project lock or change to herdr state.'
+    description 'Doctor reports check status and fixes. Invalid herdr.launch refuses before probes. No registry access, project lock or change to herdr state.'
     owner .sync demerzel.cli 'doctor with optional --json'
     demerzel.cli .sync demerzel.radiantIntegration 'query python3 --version from /'
     demerzel.cli .data-flow demerzel.userConfig 'read session, workspace labels and Radiant root'

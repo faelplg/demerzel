@@ -1,3 +1,4 @@
+import { launchFacts } from "./helpers/facts.ts";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync, realpathSync, symlinkSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -10,7 +11,7 @@ import { tabLabel } from "../../src/core/tab.ts";
 import { sandbox, task, type Sandbox } from "../core/helpers/sandbox.ts";
 import { installFakeHerdr, type FakeHerdr, type FakeHerdrState } from "./helpers/fake.ts";
 let sb: Sandbox, fake: FakeHerdr, be: HerdrBackend;
-beforeEach(() => { sb = sandbox(); fake = installFakeHerdr(sb.root, sb.env); be = new HerdrBackend(fake.env, { session: "dz-test" }); });
+beforeEach(() => { sb = sandbox(); fake = installFakeHerdr(sb.root, sb.env); be = new HerdrBackend(fake.env, { session: "dz-test" }, launchFacts()); });
 afterEach(() => sb.cleanup());
 const ctx = () => ({ cwd: sb.repo, env: fake.env, backend: be, waitIntervalMs: 2 });
 const registry = () => new Registry(resolveProject(sb.repo, sb.env)!.dir);
@@ -68,7 +69,7 @@ describe("workspace config and pure lookup (C1-C3, R1-R6)", () => {
   // Fails if lookup calls herdr or dispatch uses the directory label despite the override.
   test("override selects exact path and label without any lookup call", async () => {
     edit((s) => s.workspaces.push({ id: "mapped", label: "mapped-label" }));
-    be = new HerdrBackend(fake.env, { session: "dz-test", workspace_labels: { [sb.repo]: "mapped-label" } });
+    be = new HerdrBackend(fake.env, { session: "dz-test", workspace_labels: { [sb.repo]: "mapped-label" } }, launchFacts());
     const snapshot = await be.snapshot(); const before = fake.calls();
     expect(be.resolveWorkspace(sb.repo, snapshot)).toEqual({ ok: true, workspace: { id: "mapped", label: "mapped-label", source: "config" } });
     expect(fake.calls()).toEqual(before);
@@ -80,7 +81,7 @@ describe("workspace config and pure lookup (C1-C3, R1-R6)", () => {
   // Fails if a symlink key matches or a linked checkout changes the project label.
   test("symlink key is not resolved and fallback from linked checkout uses main basename", async () => {
     const link = join(sb.root, "alias"); symlinkSync(sb.repo, link);
-    be = new HerdrBackend(fake.env, { session: "dz-test", workspace_labels: { [link]: "no-match" } });
+    be = new HerdrBackend(fake.env, { session: "dz-test", workspace_labels: { [link]: "no-match" } }, launchFacts());
     const snapshot = await be.snapshot();
     expect(be.resolveWorkspace(realpathSync(link), snapshot)).toEqual({ ok: true, workspace: { id: "w1", label: "project", source: "directory" } });
     const first = await dispatch({ task: task(), humanApproved: false }, ctx());
@@ -334,7 +335,7 @@ test("missing configured workspace names its label, config source and main check
   r.lifecycle = "launching";
   registry().write(r);
   const label = "configured-but-missing";
-  be = new HerdrBackend(fake.env, { session: "dz-test", workspace_labels: { [sb.repo]: label } });
+  be = new HerdrBackend(fake.env, { session: "dz-test", workspace_labels: { [sb.repo]: label } }, launchFacts());
   const before = capture();
   const d = await dispatch({ task: task({ id: "NEXT" }), humanApproved: false }, ctx());
   expect(d.code).toBe(2);

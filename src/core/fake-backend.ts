@@ -148,8 +148,8 @@ export class FakeBackend implements Backend {
     this.save();
   }
 
-  supportsHarness(harness: string): boolean {
-    return harness in this.load().script.modes;
+  harnessSupport(harness: string): CheckOutcome {
+    return Object.hasOwn(this.load().script.modes, harness) ? { ok: true } : { ok: false, reason: `no fake backend mode for ${harness}` };
   }
 
   async probe(): Promise<Probe> {

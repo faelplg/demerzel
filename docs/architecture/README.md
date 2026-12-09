@@ -16,7 +16,7 @@ export render these keys; generated prose also includes them for every view.
 
 | Stable view ID | Purpose | Generated text alternative |
 | --- | --- | --- |
-| `index` | Context: owner, orchestrator, Demerzel and five externals | [Context](generated/text-alternatives.md#demerzel-context) |
+| `index` | Context: owner, orchestrator, Demerzel and seven externals | [Context](generated/text-alternatives.md#demerzel-context) |
 | `containers` | CLI, Core, herdr backend, Radiant integration and two file stores | [Containers](generated/text-alternatives.md#demerzel-containers) |
 | `core_components` | Real Core module responsibilities | [Core components](generated/text-alternatives.md#core-components) |
 | `uc_dmz_01` | UC-DMZ-01 - dispatch a unit | [Numbered steps](generated/text-alternatives.md#uc-dmz-01---dispatch-a-unit) |
@@ -35,7 +35,8 @@ UC-DMZ IDs in specs and issues. There is no manually maintained reverse index.
 
 The four requested containers are logical module boundaries in one local Bun
 CLI process, not separately deployed services. [CLI composition](../../src/cli/run.ts)
-loads config, constructs `HerdrBackend`, calls Radiant preflight for dispatch,
+loads config, calls Radiant preflight and composes `HerdrBackend` from the adapter
+launch facts for dispatch,
 then Core. `units` is a Radiant read-only query; other task commands call Core.
 `--version` returns before config or project discovery. Core imports no Radiant
 code and can run with a fake backend without Python.
@@ -44,7 +45,7 @@ code and can run with a fake backend without Python.
 | --- | --- | --- |
 | `demerzel.cli` | `src/cli.ts`, `src/cli/` | Arguments, command composition, JSON/text envelopes, exit code |
 | `demerzel.radiantIntegration` | `src/radiant/` | Pin gate, committed contract/unit lookup, user routing, capability floor and resolved Task |
-| `demerzel.herdrBackend` | `src/herdr/` | Backend implementation, strict CLI JSON, tab creation/closure, launch verification, snapshots and prompts |
+| `demerzel.herdrBackend` | `src/herdr/` | Adapter cli and efforts, agy settings and user guard installation, strict CLI JSON, tabs, launch verification, snapshots and prompts |
 | `demerzel.core.commands` | `src/core/commands/` | Dispatch, resume, status, wait, collect, close |
 | `demerzel.core.observation` | `src/core/commands/common.ts` | TaskView, confined report-file checks, agent mapping and conservative recovery |
 | `demerzel.core.task` | `src/core/task.ts`, `types.ts`, `dependency.ts` | Task shape, pointer-only request, writes overlap and dependency completion |
@@ -63,7 +64,7 @@ there is no frontend. A future browser-shaped container must retain kind
 `container` with shared notation `Container (web app)`.
 
 External systems have dashed outlines and `External` technology labels:
-herdr >=0.9.0, Radiant, git, Claude Code and Codex. Radiant is a pinned local
+herdr >=0.9.0, Radiant, git, Claude Code, Antigravity CLI (agy), Codex and the user agy guard hook. Radiant is a pinned local
 checkout and validator/catalog source, not a running service. Consumer maps,
 contracts and project preparation come from committed Git objects. The user
 owns `$XDG_CONFIG_HOME/radiant/routing.json` (fallback `~/.config/radiant/routing.json`),
@@ -85,7 +86,7 @@ renamed; multiple-task reads are not an atomic snapshot.
 The other datastore is the user-owned schema-1 file
 `$XDG_CONFIG_HOME/demerzel/config.json`, fallback `~/.config/demerzel/config.json`
 with the same XDG fallback rules. It carries herdr session/workspace-label
-settings and Radiant root/branch prefix. No credentials are model inputs.
+settings, `herdr.launch.agy` and Radiant root/branch prefix. No credentials are model inputs.
 
 ## Runtime constraints and variants
 
@@ -99,6 +100,10 @@ keeps created resources and exits 1. The herdr adapter never creates the project
 workspace. Missing or ambiguous workspace labels refuse before task creation.
 Claude Code opens at the main checkout and enters the prepared worktree through
 a hook that prints its path; its cwd, branch and base commit must match.
+The catalog supplies adapter `cli` and `efforts` and role `access`. For agy, the
+backend writes session settings outside the worktree, installs and checks the
+user guard, and records its hooks hash before opening a tab with the configured
+environment. Read roles and unknown roles receive exactly `--mode plan`.
 
 UC-DMZ-02 combines two invocations: status, then wait. `status` does not wait for
 locks or write records; it probes an existing half-done task lock read-only.
@@ -126,15 +131,17 @@ is published only after refusals pass; it never relaunches or resends by itself.
 
 UC-DMZ-06 requires `launched` and `request_sent: false` after the human clears
 startup in the tab. Still blocked exits 1 without verification or send. Immediately
-before sending, the adapter verifies Claude Code's launch identity (Codex's
-check succeeds without a call). Mismatch records `launch-failed`; a pre-effect
+before sending, the adapter uses the recorded `cli`: it verifies Claude Code's
+launch identity or agy's guard files and hooks hash. Codex succeeds without a
+call. Legacy records use the presence of `worktreeName` for the Claude check. Mismatch records `launch-failed`; a pre-effect
 backend failure refuses. The stored initial request is sent once, with
 `request_sent: unknown` recorded first. True or unknown already recorded refuses
 another resume; uncertain delivery requires human inspection.
 
 UC-DMZ-07 covers `doctor` in [Spec 0.23](../project/SPEC.md) for
 [faelplg/demerzel#79](https://github.com/faelplg/demerzel/issues/79).
-The CLI checks local prerequisites, probes the configured herdr session and
+An invalid `herdr.launch` block refuses before probes. Otherwise, the CLI
+checks local prerequisites, probes the configured herdr session and
 resolves the workspace label from its snapshot. Doctor queries
 `python3 --version` from `/` through `src/radiant/python.ts`. The Radiant
 integration reuses the pin gate and compares commits through Git on a
