@@ -609,7 +609,7 @@ The vendor rule holds: Gemini through agy is neither the contract author's vendo
 
 HOLD. Unit 1 meets every other criterion of section 12. To close it, the owner either:
 
-- runs a `radiant-verifier` in another vendor that reruns the F1 capture, runs the parity tests and reviews `e19cb07`, with its text kept in this report; or
+- runs a `radiant-verifier` in a vendor other than both the contract author's (Anthropic) and the Build's (OpenAI), as section 11 requires for the security part, for example agy with Gemini, that reruns the F1 capture, runs the parity tests and reviews `e19cb07`, with its full text kept in this report; or
 - accepts the two gaps as they are, with the decision recorded here.
 
 Neither blocks unit 2, whose precondition is unit 1 merged and probes Q3 and Q4 passed.
