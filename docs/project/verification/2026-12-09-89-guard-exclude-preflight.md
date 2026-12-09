@@ -1,6 +1,6 @@
 # #89 guard exclude preflight
 
-Status: independent critique PASS (Gemini 4 Neon High, 2026-12-09); its findings fixed in round 2. CI pending.
+Status: independent critique PASS (Gemini 4 Neon High, 2026-12-09); its findings fixed in round 2; the Copilot review fixed in round 3. CI pending.
 
 Fixes [faelplg/demerzel#89](https://github.com/faelplg/demerzel/issues/89), the three findings of the TC-0006 unit 1 independent verifier of 2026-12-09, recorded in `2026-12-08-tc-0006-1-radiant-harness-adapters.md`. The work stays inside the unit 1 boundary of TC-0006: `src/herdr/agy/`, `test/herdr/` and this report. Built by the orchestrator (`claude-code`, model `claude-opus-5-5`), test first. Entry commit: `106ba07`.
 
@@ -39,8 +39,8 @@ The orchestrator's reproduction script from the verifier record, rerun against t
 
 | Case | Entry code `106ba07` | Fixed |
 | --- | --- | --- |
-| `.git/info` symlinked to an outside directory | `{"ok":true}`, `.agents/` appended to `<outside>/exclude` | `existing-exclude`: `<repo>/.git/info: expected a real directory, not a symlink`; nothing written outside |
-| `.git/info/exclude` symlinked | Refused at `exclude`, `.agents/hooks.json` left, `git status` `?? .agents/` | `existing-exclude`: `<repo>/.git/info/exclude: expected a regular file, not a symlink`; no `.agents`, `git status` empty |
+| `.git/info` symlinked to an outside directory | `{"ok":true}`, `.agents/` appended to `<outside>/exclude` | `existing-exclude`: `<repo>/.git/info: expected a real directory, found a symlink`; nothing written outside |
+| `.git/info/exclude` symlinked | Refused at `exclude`, `.agents/hooks.json` left, `git status` `?? .agents/` | `existing-exclude`: `<repo>/.git/info/exclude: expected a regular file, found a symlink`; no `.agents`, `git status` empty |
 
 ## Verification evidence
 
@@ -75,6 +75,12 @@ Verdict: PASS, with 0 blocker, 0 major, 1 minor and 2 nits. It verified clean: e
 | --- | --- |
 | M4, `exclude` read whenever `info` exists (`infoExists ? readFileSync`) | Exit 1, 1 failed: `missing-file` |
 | M5, `file = info` where `file = exclude` is set (preflight and write) | Exit 1, 5 failed: the three unsafe `exclude` cases, the write failure test and the ordered-failure test |
+
+## Round 3 - Copilot review
+
+Copilot noted that a regular file at `<common>/info` was refused as `expected a real directory, not a symlink`, and a directory at `exclude` as `expected a regular file, not a symlink`: one message for every wrong type. Every refusal in `guard.ts` (`regular`, `destination` and `checkGuard`) now names what `lstat` found: `expected <a real directory | a regular file>, found <a symlink | a directory | a regular file | another file type>`.
+
+The unsafe `exclude` and `git info` tests now expect the type each case creates. Red on round 2: all 6 failed on the old wording. Mutation M6, `found` always returning `a symlink`: exit 1, 2 failed, the `exclude` directory and the `info` file.
 
 ## Remaining limitations
 

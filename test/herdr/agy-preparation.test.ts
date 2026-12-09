@@ -143,7 +143,7 @@ describe("guard installation and captured parity (K3, K5, F3)", () => {
     const result = f.install();
     if (kind === "symlink") expect(readFileSync(target, "utf8")).toBe("outside target must stay unchanged\n");
     if (kind === "dangling") expect(existsSync(target)).toBe(false);
-    expect(result).toEqual({ ok: false, step: "existing-exclude", message: `${exclude}: expected a regular file, not a symlink` });
+    expect(result).toEqual({ ok: false, step: "existing-exclude", message: `${exclude}: expected a regular file, found ${kind === "directory" ? "a directory" : "a symlink"}` });
     expect(snapshot(f.root)).toEqual(before);
   });
   // #89: lstat on info/exclude follows a symlinked info directory, so the
@@ -158,7 +158,7 @@ describe("guard installation and captured parity (K3, K5, F3)", () => {
     }
     const before = snapshot(f.root);
     const result = f.install();
-    expect(result).toEqual({ ok: false, step: "existing-exclude", message: `${info}: expected a real directory, not a symlink` });
+    expect(result).toEqual({ ok: false, step: "existing-exclude", message: `${info}: expected a real directory, found ${kind === "file" ? "a regular file" : "a symlink"}` });
     expect(snapshot(f.root)).toEqual(before);
   });
   for (const kind of ["regular", "missing", "missing-file"]) test(`installs with ${kind} exclude idempotently; catches lost creation or newline preservation`, () => {
