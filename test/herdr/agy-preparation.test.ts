@@ -139,15 +139,32 @@ describe("guard installation and captured parity (K3, K5, F3)", () => {
       if (kind === "symlink") writeFileSync(target, "outside target must stay unchanged\n");
       symlinkSync(target, exclude);
     }
+    const before = snapshot(f.root);
     const result = f.install();
     if (kind === "symlink") expect(readFileSync(target, "utf8")).toBe("outside target must stay unchanged\n");
     if (kind === "dangling") expect(existsSync(target)).toBe(false);
-    expect(result).toEqual({ ok: false, step: "exclude", message: `${exclude}: expected a regular file, not a symlink` });
-    expect(existsSync(join(f.worktree, ".agents/tecbot-guard.json"))).toBe(false);
+    expect(result).toEqual({ ok: false, step: "existing-exclude", message: `${exclude}: expected a regular file, found ${kind === "directory" ? "a directory" : "a symlink"}` });
+    expect(snapshot(f.root)).toEqual(before);
   });
-  for (const kind of ["regular", "missing"]) test(`installs with ${kind} exclude idempotently; catches lost creation or newline preservation`, () => {
+  // #89: lstat on info/exclude follows a symlinked info directory, so the
+  // directory itself must be checked before mkdir or append.
+  for (const kind of ["symlink", "dangling", "file"]) test(`refuses unsafe git info ${kind} before writes; catches exclude writes outside the Git directory`, () => {
+    const f = setup(), info = join(f.worktree, ".git/info"), outside = join(f.root, "outside-info");
+    rmSync(info, { recursive: true });
+    if (kind === "file") writeFileSync(info, "not a directory\n");
+    else {
+      if (kind === "symlink") { mkdirSync(outside); writeFileSync(join(outside, "keep"), "outside directory must stay unchanged\n"); }
+      symlinkSync(outside, info);
+    }
+    const before = snapshot(f.root);
+    const result = f.install();
+    expect(result).toEqual({ ok: false, step: "existing-exclude", message: `${info}: expected a real directory, found ${kind === "file" ? "a regular file" : "a symlink"}` });
+    expect(snapshot(f.root)).toEqual(before);
+  });
+  for (const kind of ["regular", "missing", "missing-file"]) test(`installs with ${kind} exclude idempotently; catches lost creation or newline preservation`, () => {
     const f = setup(), exclude = join(f.worktree, ".git/info/exclude");
     if (kind === "regular") writeFileSync(exclude, "prior");
+    else if (kind === "missing-file") rmSync(exclude);
     else rmSync(dirname(exclude), { recursive: true });
     expect(f.install().ok).toBe(true);
     const first = readFileSync(exclude, "utf8");
@@ -166,10 +183,11 @@ describe("guard installation and captured parity (K3, K5, F3)", () => {
     const captured = kind === "tracked" ? golden.trackedRefusal : golden.differingRefusal;
     expect(captured.code).toBe(1); expect(captured.stderr).toContain(kind === "tracked" ? "tracks .agents/" : "exists and differs");
   });
-  for (const kind of ["missing-script", "nonexecutable", "missing-hooks", "directory-script", "symlink-script", "directory-hooks"] as const) test(`refuses ${kind} before writes; catches unchecked guard sources`, () => {
+  for (const kind of ["missing-script", "nonexecutable", "missing-hooks", "directory-script", "symlink-script", "directory-hooks", "symlink-hooks"] as const) test(`refuses ${kind} before writes; catches unchecked guard sources`, () => {
     const f = setup(), script = join(f.guardDir, "agy-guard.py"), hooks = join(f.guardDir, "hooks.json");
     if (kind === "nonexecutable") chmodSync(script, 0o644);
     else if (kind === "missing-hooks" || kind === "directory-hooks") { rmSync(hooks); if (kind === "directory-hooks") mkdirSync(hooks); }
+    else if (kind === "symlink-hooks") { const real = join(f.root, "real-hooks.json"); renameSync(hooks, real); symlinkSync(real, hooks); }
     else { rmSync(script); if (kind === "directory-script") mkdirSync(script); if (kind === "symlink-script") symlinkSync(hooks, script); }
     const before = snapshot(f.root);
     failure(f.install(), kind.includes("hooks") ? hooks : script, "guard-source");
@@ -215,6 +233,34 @@ describe("guard installation and captured parity (K3, K5, F3)", () => {
     failure(result, ".agents", "status");
     expect(readFileSync(join(f.worktree, ".agents/tecbot-guard.json"), "utf8")).toBe(guardState(false));
   });
+  test("refuses a common Git directory lookup failure before writes, naming the worktree; catches late or misattributed lookup errors", () => {
+    const f = setup(), shim = join(f.root, "bin"); mkdirSync(shim);
+    writeFileSync(join(shim, "git"), `#!/bin/sh\ncase "$1" in\nls-files) exit 0;;\nrev-parse) echo "no common dir" >&2; exit 1;;\nesac\n`, { mode: 0o755 });
+    const before = snapshot(f.root);
+    const result = installGuard({ worktree: f.worktree, guardDir: f.guardDir, autoApprove: false, env: { ...f.env, PATH: shim } });
+    expect(result).toEqual({ ok: false, step: "existing-exclude", message: `${f.worktree}: git common directory failed: no common dir` });
+    expect(snapshot(f.root)).toEqual(before);
+  });
+  test("stops at an exclude write failure before the flag, naming the exclude; catches writes after a failed exclude", () => {
+    const f = setup(), exclude = join(f.worktree, ".git/info/exclude");
+    chmodSync(exclude, 0o444);
+    try {
+      const result = f.install();
+      failure(result, exclude, "exclude");
+      expect(result.ok ? "" : result.message).toStartWith(`${exclude}: `);
+      expect(existsSync(join(f.worktree, ".agents/tecbot-guard.json"))).toBe(false);
+    } finally { chmodSync(exclude, 0o644); }
+  });
+  test("names the info directory when creating it fails; catches misattributed mkdir errors", () => {
+    const f = setup(), git = join(f.worktree, ".git"), info = join(git, "info");
+    rmSync(info, { recursive: true }); chmodSync(git, 0o555);
+    try {
+      const result = f.install();
+      failure(result, info, "exclude");
+      expect(result.ok ? "" : result.message).toStartWith(`${info}: `);
+      expect(existsSync(join(f.worktree, ".agents/tecbot-guard.json"))).toBe(false);
+    } finally { chmodSync(git, 0o755); }
+  });
   test("stops at a Git listing error without later writes; catches errors treated as untracked", () => {
     const f = setup(); rmSync(join(f.worktree, ".git"), { recursive: true });
     const before = snapshot(f.root); failure(f.install(), ".agents", "tracked-agents"); expect(snapshot(f.root)).toEqual(before);
@@ -224,8 +270,8 @@ describe("guard installation and captured parity (K3, K5, F3)", () => {
     failure(f.install(), ".agents", "existing-directory");
     rmSync(join(f.worktree, ".agents"));
     rmSync(join(f.worktree, ".git/info/exclude")); mkdirSync(join(f.worktree, ".git/info/exclude"));
-    failure(f.install(), "exclude", "exclude");
-    expect(existsSync(join(f.worktree, ".agents/tecbot-guard.json"))).toBe(false);
+    failure(f.install(), "exclude", "existing-exclude");
+    expect(existsSync(join(f.worktree, ".agents"))).toBe(false);
   });
 });
 

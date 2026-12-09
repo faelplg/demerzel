@@ -1,6 +1,6 @@
-import { constants, accessSync, appendFileSync, copyFileSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { constants, accessSync, appendFileSync, copyFileSync, lstatSync, mkdirSync, readFileSync, writeFileSync, type Stats } from "node:fs";
 import { createHash } from "node:crypto";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type { Env } from "../../core/env.ts";
 import { git } from "../../core/git.ts";
 import { guardFiles, guardState, isTecbotKey } from "./policy.ts";
@@ -8,8 +8,17 @@ import { guardFiles, guardState, isTecbotKey } from "./policy.ts";
 export type GuardResult = { ok: true } | { ok: false; step: string; message: string };
 type Installed = { ok: true; hooksSha256: string } | { ok: false; step: string; message: string };
 const sha256 = (file: string): string => createHash("sha256").update(readFileSync(file)).digest("hex");
+// Names what lstat found, so a refusal explains the actual input.
+function found(stat: Stats): string {
+  if (stat.isSymbolicLink()) return "a symlink";
+  if (stat.isDirectory()) return "a directory";
+  return stat.isFile() ? "a regular file" : "another file type";
+}
+function expectType(stat: Stats, directory: boolean): void {
+  if (directory ? !stat.isDirectory() : !stat.isFile()) throw new Error(`expected ${directory ? "a real directory" : "a regular file"}, found ${found(stat)}`);
+}
 function regular(file: string, executable = false): void {
-  if (!lstatSync(file).isFile()) throw new Error("expected a regular file, not a symlink");
+  expectType(lstatSync(file), false);
   if (executable) accessSync(file, constants.X_OK);
 }
 // Only a missing path is absent. A dangling symlink is still a destination.
@@ -20,9 +29,7 @@ function destination(file: string, directory = false): boolean {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
     throw error;
   }
-  if (directory ? !stat.isDirectory() : !stat.isFile()) {
-    throw new Error(directory ? "expected a real directory, not a symlink" : "expected a regular file, not a symlink");
-  }
+  expectType(stat, directory);
   return true;
 }
 function settingsObject(file: string): void {
@@ -48,16 +55,23 @@ export function installGuard(input: { worktree: string; guardDir: string; autoAp
     if (destination(hooks) && !readFileSync(hooks).equals(readFileSync(source))) throw new Error("exists and differs");
     step = "existing-state"; file = join(directory, guardFiles.state);
     destination(file);
+    // lstat follows a symlinked parent, so info is checked before exclude.
+    step = "existing-exclude"; file = input.worktree;
+    const common = git(input.worktree, ["rev-parse", "--path-format=absolute", "--git-common-dir"], input.env);
+    if (common.code !== 0 || !common.stdout) throw new Error(`git common directory failed: ${common.stderr}`);
+    const info = join(common.stdout, "info"), exclude = join(info, "exclude");
+    file = info;
+    const infoExists = destination(info, true);
+    file = exclude;
+    const excludeExists = infoExists && destination(exclude);
     step = "copy-hooks"; file = hooks;
     mkdirSync(directory, { recursive: true });
     copyFileSync(source, hooks);
     const hooksSha256 = sha256(hooks);
-    step = "exclude";
-    const common = git(input.worktree, ["rev-parse", "--path-format=absolute", "--git-common-dir"], input.env);
-    if (common.code !== 0 || !common.stdout) throw new Error(`git common directory failed: ${common.stderr}`);
-    const exclude = join(common.stdout, "info", "exclude"); file = exclude;
-    mkdirSync(dirname(exclude), { recursive: true });
-    const text = destination(exclude) ? readFileSync(exclude, "utf8") : "";
+    step = "exclude"; file = info;
+    if (!infoExists) mkdirSync(info);
+    file = exclude;
+    const text = excludeExists ? readFileSync(exclude, "utf8") : "";
     const entry = `${guardFiles.directory}/`;
     if (!text.split("\n").includes(entry)) appendFileSync(exclude, `${text && !text.endsWith("\n") ? "\n" : ""}${entry}\n`);
     step = "guard-state"; file = join(directory, guardFiles.state);
@@ -74,7 +88,7 @@ export function checkGuard(input: { worktree: string; guardDir: string; hooksSha
   const directory = join(input.worktree, guardFiles.directory);
   let file = directory;
   try {
-    if (!lstatSync(directory).isDirectory()) throw new Error("expected a real directory, not a symlink");
+    expectType(lstatSync(directory), true);
     file = join(directory, guardFiles.hooks);
     regular(file);
     if (sha256(file) !== input.hooksSha256) throw new Error("hooks SHA-256 changed");
