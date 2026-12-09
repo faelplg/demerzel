@@ -2,7 +2,14 @@
 
 **Contract ID:** `TC-0006`\
 **Template version:** `0.4`\
-**Contract revision:** 5, 2026-12-07. Revision 1 received the cross-vendor
+**Contract revision:** 6, 2026-12-09. Revision 6, requested by the owner
+on 2026-12-09 before the unit 2 Build, is a minimal amendment that changes
+neither the split, the outputs nor the acceptance criteria: the Radiant
+reference moves to the pin of #82; `src/cli/doctor.ts`, added by #83 after
+revision 5, enters the allowed paths and H4, because H3's required `facts`
+argument breaks its `HerdrBackend` call; and the unit 2 schedule counts
+from its activation date, since the dates of revision 5 have passed with
+probes Q3 and Q4 not yet run. Revision 1 received the cross-vendor
 critique of `agy` in `gemini-4-neon-high`, role `radiant-grill`: verdict
 PASS-WITH-CHANGES, with one blocker, two majors, two minors and one nit,
 all applied in revision 2 before any Build. Revision 2 also applied Tecbot
@@ -64,8 +71,12 @@ server\
 **Capability:** `default`\
 **Engineering Baseline:** `Radiant Engineering Baseline v0.1`\
 **Engineering Profile:** `docs/project/ENGINEERING-PROFILE.md`\
-**Radiant reference:** `ba7011b4f75f0bb7a9bdcc122ec5b8168402960d`, the pin
-of `.radiant.json`; this contract needs no change in Radiant and no pin bump\
+**Radiant reference:** `18e9b251e2d2816dc35bba8f317d90c26f2b413f`, the pin
+of `.radiant.json` since #82. Revisions 1 to 5 and the inputs of section 3
+were written at `ba7011b4f75f0bb7a9bdcc122ec5b8168402960d`; between the two
+Radiant changed only its CI (`18e9b25`), and the `cli` and `efforts` of
+every adapter are the same, so section 3 still holds. This contract needs no
+change in Radiant and no further pin bump\
 **Build entry commit:** for unit 1, the activation commit on
 `feat/60-radiant-harness-adapters` where `ACTIVE.md` starts pointing to
 TC-0006.1 (the deviation of the lifecycle line), its SHA recorded in the
@@ -295,6 +306,7 @@ src/radiant/route.ts
 src/radiant/dispatch.ts
 src/radiant/index.ts
 src/cli/run.ts
+src/cli/doctor.ts                   (H4 backend construction only)
 src/core/backend.ts                 (output 4 only)
 src/core/commands/dispatch.ts       (output 4 only)
 src/core/commands/resume.ts         (output 4 only)
@@ -413,9 +425,11 @@ code and quoted failing line, never pasted logs), about 120 lines instead
 of 200. If PR 2 is still over, the Build reports the count and the owner
 reviews it as one PR.
 
-Schedule: unit 1 Build on 2026-12-08, its critique, CI and merge by its
-issue's target, 2026-12-09; probes Q3 and Q4 on 2026-12-09; unit 2 Build
-on 2026-12-09 and 2026-12-10; its critique, CI and smoke by 2026-12-11.
+Schedule: unit 1 Build on 2026-12-08, merged in #78 on 2026-12-08.
+Probes Q3 and Q4 run after that merge and before unit 2 is activated. Unit
+2 dates count from its activation date in the lifecycle line: its Build
+within two days of activation, and its critique, CI and smoke within three
+days, the same appetite revision 5 gave it (2026-12-09 to 2026-12-11).
 Any probe that fails stops unit 2 (section 13).
 
 ## 5. Required outputs
@@ -753,7 +767,9 @@ Harness facts (unit 2, outputs 2 to 4; Spec 2.5 and 3):
 - [ ] H4. Commands other than `dispatch` build the backend with empty maps.
   Nothing they call reads the facts (P1), so `status`, `wait`, `collect`,
   `close` and `resume` never need Radiant, and a moved or broken Radiant
-  checkout never stops them.
+  checkout never stops them. `doctor` builds its herdr probe backend the
+  same way (`src/cli/doctor.ts`, revision 6); its Radiant checks stay its
+  own and do not feed the backend.
 - [ ] H5. No harness list remains in `src/herdr/` (AC-agy-3). A test in
   `test/radiant/`, which has the pinned checkout, takes its forbidden words
   from that checkout, not from a list of its own: every adapter directory
