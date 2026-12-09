@@ -1,6 +1,8 @@
 # TC-0006.1 Build evidence
 
-Status: HOLD for independent acceptance. Local Build verification is recorded below. Both captures and repeatability checks passed. Independent cross-vendor critique and CI remain with the orchestrator; no final acceptance is claimed.
+Status: HOLD. Merged in #78 (`6fba72e`) with green CI and a cross-vendor critique whose findings were all fixed. Acceptance waits on two gaps against contract section 11, recorded in "Orchestrator acceptance record - 2026-12-09" at the end of this report.
+
+At hand-off the Build reported: "HOLD for independent acceptance. Local Build verification is recorded below. Both captures and repeatability checks passed. Independent cross-vendor critique and CI remain with the orchestrator; no final acceptance is claimed."
 
 ## Entry
 
@@ -555,3 +557,59 @@ Fix commit: e19cb07; this evidence amendment is committed separately. Final stat
 <!-- exclude-stat-end -->
 
 Cumulative changed lines versus 64d3618: <!-- exclude-total -->1444<!-- /exclude-total -->, below the roughly 2,000-line stop point. The fix touches only guard.ts, its behavior test file and this report. Independent confirmation and CI remain with the orchestrator.
+
+## Orchestrator acceptance record - 2026-12-09
+
+Recorded by the orchestrator (`claude-code`, model `claude-opus-5-5`) after the merge, from the PR, the CI runs, the critique text kept in the Tecbot inbox and the code on `main`. The Build evidence above is unchanged.
+
+### Merge and CI
+
+PR #78 was merged on 2026-12-08 at 15:30 UTC as `6fba72e`, closing #77. Every workflow passed on its final head, `908f998`:
+
+| Workflow | Result |
+| --- | --- |
+| [check](https://github.com/faelplg/demerzel/actions/runs/48091895564) (macOS and Ubuntu) | success |
+| [architecture](https://github.com/faelplg/demerzel/actions/runs/48091895582) | success |
+| pr-link | success |
+
+On `main` at `8f78ed1`, `bun test test/herdr/agy-preparation.test.ts` passed 59 tests with 0 failures.
+
+### Critique round 1
+
+Reviewer: agy 1.5.23, Gemini 4 Neon (High), role `radiant-grill`, run read-only on the Build commits `64d3618..fb1ff05` from the brief `dmz-77-crit.md`. Full text: Tecbot inbox `dmz-77-crit1-full.txt`. Verdict: PASS-WITH-CHANGES, 0 blocker, 0 major, 3 minor, 2 nit.
+
+Each finding was checked against that text, the fix commit `53a768a` and the code on `main`:
+
+| Finding, as the reviewer wrote it | Fix on `main` | Protected by |
+| --- | --- | --- |
+| 1, minor, security: `installGuard` follows a symlinked `.agents`, `hooks.json` (including a dangling one) or `tecbot-guard.json` and writes outside the worktree | `destination()` in `src/herdr/agy/guard.ts` refuses each before any write; only `ENOENT` means absent | 5 symlink and 3 nonregular destination tests, each comparing a snapshot of the whole scratch root, and the security mutation of "Security reproduction and mutation" |
+| 2, minor: no test keeps the fixtures free of private paths, as section 11 "Focused verification" asks | New fixture scan test | Rejects `/private/`, `/var/folders/`, `/Users/`, `/home/`, `.local/share` and the capture prefix; `source.json` must hold only the four SHA-256 digests |
+| 3, minor: the literal-scanner regex can pair a division slash with a later one | `policyLiterals()` uses `ts.createScanner` from the existing `typescript` devDependency | A tokenizer test with division, regex after a control parenthesis, comments and nested template braces |
+| 4, nit: path prefix duplicated in error messages | Thrown errors omit the path; the boundary adds it once | Exact-message assertions for differing hooks and a non-object settings file |
+| 5, nit: capture and Plan polish | Static `mkdirSync`, unused marker write removed, `/var/folders/` rejected in the capture, Plan revision line moved | No test; cleanup only |
+
+The report's round 1 table matches the reviewer's text on every finding. The reviewer also listed as clean: the installer only installs the owner's Python guard, without copying its decisions or allowlist; settings parity with the owner's scripts; policy literals confined to `policy.ts`; fixtures without dates or leaked paths; the 12 mutations targeting their rules; and the scope and drift trailer.
+
+### Round 2 and the Copilot finding
+
+The PR description reports round 2 as "PASS. All 5 resolved, no new blocker or major". Its text was not kept: nothing in the Tecbot inbox or notes holds it. The description already carried that line at 05:32 UTC on 2026-12-08, before `e19cb07`.
+
+Copilot found on the PR that a symlinked `.git/info/exclude` let the installer append outside the Git directory. `e19cb07` fixed it with `destination()`, 5 behavior tests and a mutation, recorded in "PR #78 exclude-symlink amendment" above. No cross-vendor critique reviewed that fix.
+
+### Gaps against contract section 11
+
+Section 11, "Independent critique", asks for a `radiant-verifier` that runs the parity tests and reruns the F1 capture against `~/.local/share/tecbot-agy`, showing no fixture diff. What ran differs in two ways:
+
+1. The reviewer ran as `radiant-grill` under a brief that forbade running tests, builds and the capture script. The parity tests ran in the Build and in CI, but no independent verifier reran the F1 capture.
+2. Round 2 has no retained text, and `e19cb07` came after it, so the last change to the guard installer has no cross-vendor review.
+
+The vendor rule holds: Gemini through agy is neither the contract author's vendor (Anthropic) nor the Build's (OpenAI).
+
+### State and next step
+
+HOLD. Unit 1 meets every other criterion of section 12. To close it, the owner either:
+
+- runs a `radiant-verifier` in another vendor that reruns the F1 capture, runs the parity tests and reviews `e19cb07`, with its text kept in this report; or
+- accepts the two gaps as they are, with the decision recorded here.
+
+Neither blocks unit 2, whose precondition is unit 1 merged and probes Q3 and Q4 passed.
