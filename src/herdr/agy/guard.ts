@@ -1,6 +1,6 @@
 import { constants, accessSync, appendFileSync, copyFileSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type { Env } from "../../core/env.ts";
 import { git } from "../../core/git.ts";
 import { guardFiles, guardState, isTecbotKey } from "./policy.ts";
@@ -48,16 +48,22 @@ export function installGuard(input: { worktree: string; guardDir: string; autoAp
     if (destination(hooks) && !readFileSync(hooks).equals(readFileSync(source))) throw new Error("exists and differs");
     step = "existing-state"; file = join(directory, guardFiles.state);
     destination(file);
+    // lstat follows a symlinked parent, so info is checked before exclude.
+    step = "existing-exclude"; file = directory;
+    const common = git(input.worktree, ["rev-parse", "--path-format=absolute", "--git-common-dir"], input.env);
+    if (common.code !== 0 || !common.stdout) throw new Error(`git common directory failed: ${common.stderr}`);
+    const info = join(common.stdout, "info"), exclude = join(info, "exclude");
+    file = info;
+    const infoExists = destination(info, true);
+    file = exclude;
+    const excludeExists = infoExists && destination(exclude);
     step = "copy-hooks"; file = hooks;
     mkdirSync(directory, { recursive: true });
     copyFileSync(source, hooks);
     const hooksSha256 = sha256(hooks);
-    step = "exclude";
-    const common = git(input.worktree, ["rev-parse", "--path-format=absolute", "--git-common-dir"], input.env);
-    if (common.code !== 0 || !common.stdout) throw new Error(`git common directory failed: ${common.stderr}`);
-    const exclude = join(common.stdout, "info", "exclude"); file = exclude;
-    mkdirSync(dirname(exclude), { recursive: true });
-    const text = destination(exclude) ? readFileSync(exclude, "utf8") : "";
+    step = "exclude"; file = exclude;
+    if (!infoExists) mkdirSync(info);
+    const text = excludeExists ? readFileSync(exclude, "utf8") : "";
     const entry = `${guardFiles.directory}/`;
     if (!text.split("\n").includes(entry)) appendFileSync(exclude, `${text && !text.endsWith("\n") ? "\n" : ""}${entry}\n`);
     step = "guard-state"; file = join(directory, guardFiles.state);
