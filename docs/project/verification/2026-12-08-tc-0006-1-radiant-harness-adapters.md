@@ -1,6 +1,6 @@
 # TC-0006.1 Build evidence
 
-Status: HOLD. Merged in #78 (`6fba72e`) with green CI. The independent `radiant-verifier` of 2026-12-09 closed both section 11 gaps and found two minor defects in the guard installer, reproduced by the orchestrator and tracked in #89; unit 1 is `DONE` once #89 is fixed. See "Independent verification - 2026-12-09" at the end of this report.
+Status: DONE on 2026-12-09. Merged in #78 (`6fba72e`) with green CI. The independent `radiant-verifier` of 2026-12-09 closed both section 11 gaps and found two minor defects in the guard installer, tracked in #89 and fixed in #91 (`99b272e`) with a cross-vendor critique. See "Independent verification - 2026-12-09" and "Closure - 2026-12-09" at the end of this report.
 
 At hand-off the Build reported: "HOLD for independent acceptance. Local Build verification is recorded below. Both captures and repeatability checks passed. Independent cross-vendor critique and CI remain with the orchestrator; no final acceptance is claimed."
 
@@ -643,6 +643,12 @@ All three are tracked in [faelplg/demerzel#89](https://github.com/faelplg/demerz
 ### State and next step
 
 HOLD until #89 is fixed and its fix is critiqued in a vendor other than its Build's. Then unit 1 is `DONE`: every section 12 criterion has its evidence, and each objection was accepted with a fix.
+
+### Closure - 2026-12-09
+
+#89 is fixed in [#91](https://github.com/faelplg/demerzel/pull/91), merged as `99b272e` with green CI on both runners. `installGuard` now checks `<git-common-dir>/info` and `info/exclude` in an `existing-exclude` preflight before any write, and every refusal names the type it found. The fix was built by `claude-code` and critiqued by `radiant-verifier` on agy 1.5.27 with `gemini-4-neon-high`: PASS, with one minor and two nits, all fixed in round 2. A Copilot review on the wording was fixed in round 3. The evidence, mutations M1 to M6 and the critique are in `2026-12-09-89-guard-exclude-preflight.md`.
+
+Unit 1 is `DONE`. TC-0006 stays `ACTIVE` for unit 2, and increment 15 of the Plan moves to Feito only when the whole contract is `DONE`.
 
 ### Verifier report, verbatim
 

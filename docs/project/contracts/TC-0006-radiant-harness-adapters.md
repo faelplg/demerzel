@@ -61,9 +61,9 @@ and Q4's `Q4 STOP` line prints but does not halt a pasted block, so the
 orchestrator reads it before going on\
 **Project:** `demerzel`\
 **Iteration:** Plan 0.16, increment 15 (written by output 1)\
-**Status:** `ACTIVE` for unit 2 (TC-0006.2). Unit 1 (TC-0006.1) is merged
-in #78 and its acceptance is in `HOLD` for two section 11 gaps, recorded in
-its report\
+**Status:** `ACTIVE` for unit 2 (TC-0006.2). Unit 1 (TC-0006.1) is `DONE`:
+merged in #78, its section 11 gaps closed by the independent verifier, and
+the verifier's findings fixed in #91, all recorded in its report\
 **Lifecycle:** unit 1 `active` on 2026-12-07, after the owner approved
 revision 5 and the unit 1 Build (section 18, decision 10). Deviation from
 TC-0003 and TC-0005: the activation is the first commit of the unit 1 PR
@@ -74,7 +74,8 @@ probes Q3 and Q4 of section 11 pass. Unit 2 `active` on 2026-12-09, after
 unit 1 merged in #78 and probes Q3a, Q3b and Q4 passed on agy 1.5.27,
 recorded in `docs/project/verification/2026-12-09-tc-0006-2-radiant-harness-adapters.md`;
 its activation is a docs PR to `main`, and its entry commit is that PR's
-merge commit\
+merge commit. Unit 1 `done` on 2026-12-09, after the fix of #89 merged in
+#91 (`99b272e`) with a cross-vendor critique and green CI\
 **Owner:** Fael (human); contract authored by an agent (`claude-code`,
 model `claude-opus-5-5`); Build by an agent in the `radiant-dev` role,
 expected on Codex; orchestrator responsible for the probes, the smoke and
