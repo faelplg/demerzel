@@ -1,6 +1,6 @@
 # #89 guard exclude preflight
 
-Status: independent critique PASS (Gemini 4 Neon High, 2026-12-09); its findings fixed in round 2; the Copilot review fixed in round 3. CI pending.
+Status: independent critique PASS (Gemini 4 Neon High, 2026-12-09); its findings fixed in round 2; the Copilot review fixed in round 3. Merged in #91 as `99b272e` with green CI on both runners ([run](https://github.com/faelplg/demerzel/actions/runs/48371451301)) and the architecture check. Closes #89.
 
 Fixes [faelplg/demerzel#89](https://github.com/faelplg/demerzel/issues/89), the three findings of the TC-0006 unit 1 independent verifier of 2026-12-09, recorded in `2026-12-08-tc-0006-1-radiant-harness-adapters.md`. The work stays inside the unit 1 boundary of TC-0006: `src/herdr/agy/`, `test/herdr/` and this report. Built by the orchestrator (`claude-code`, model `claude-opus-5-5`), test first. Entry commit: `106ba07`.
 
