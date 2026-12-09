@@ -1,6 +1,6 @@
 # TC-0006.1 Build evidence
 
-Status: HOLD. Merged in #78 (`6fba72e`) with green CI and a cross-vendor critique whose findings were all fixed. Acceptance waits on two gaps against contract section 11, recorded in "Orchestrator acceptance record - 2026-12-09" at the end of this report.
+Status: HOLD. Merged in #78 (`6fba72e`) with green CI. The independent `radiant-verifier` of 2026-12-09 closed both section 11 gaps and found two minor defects in the guard installer, reproduced by the orchestrator and tracked in #89; unit 1 is `DONE` once #89 is fixed. See "Independent verification - 2026-12-09" at the end of this report.
 
 At hand-off the Build reported: "HOLD for independent acceptance. Local Build verification is recorded below. Both captures and repeatability checks passed. Independent cross-vendor critique and CI remain with the orchestrator; no final acceptance is claimed."
 
@@ -613,3 +613,131 @@ HOLD. Unit 1 meets every other criterion of section 12. To close it, the owner e
 - accepts the two gaps as they are, with the decision recorded here.
 
 Neither blocks unit 2, whose precondition is unit 1 merged and probes Q3 and Q4 passed.
+
+## Independent verification - 2026-12-09
+
+This closes the two gaps named in "Gaps against contract section 11" above, with the owner's first option.
+
+- Verifier: `radiant-verifier`, agy 1.5.27, Gemini 4 Neon (High). Neither the contract author's vendor (Anthropic) nor the Build's (OpenAI), as section 11 requires for the security part.
+- Where: herdr session `lab`, workspace `demerzel`, tab `verify-tc-0006-1`, closed after the result was collected. The tab ran in a clean detached worktree at `origin/main` (`106ba07`), removed afterwards, with agy session settings and the guard from the owner's scripts.
+- Brief: Tecbot inbox `dmz-77-verify.md`, written by the orchestrator. The owner approved each command agy ran outside its sandbox, one at a time.
+- Effects checked by the orchestrator after the run: no tracked file changed, and the fixtures were byte-identical. The only write under `~/.local/share/tecbot-agy` was the guard's own log. The verifier ran `bun install --frozen-lockfile --offline` to hydrate `node_modules/` from Bun's local cache, which the brief did not list. It is offline and ignored by Git.
+
+### Gaps closed
+
+1. F1 capture rerun by an independent verifier: `capture PASS: owner listing unchanged (58 files)`, then `git diff --exit-code test/herdr/fixtures/agy` exit 0. The owner's scripts are unchanged since the 2026-12-07 capture. The parity tests pass: 59 pass, 0 fail.
+2. Cross-vendor review of `e19cb07`: done. Its tests and recorded mutation are real, and the review found the two defects below in the same `exclude` path.
+
+### Findings and orchestrator reproduction
+
+The orchestrator reproduced both minor findings end to end against `106ba07`, with a script that calls `installGuard` on scratch repositories under `/tmp`:
+
+| Finding | Reproduction |
+| --- | --- |
+| 1, minor, security: `<git-common-dir>/info` as a symlink to an outside directory is followed | `installGuard` returned `{"ok":true,...}` and appended `.agents/` to `<outside>/exclude`, outside the Git directory |
+| 2, minor: `.git/info/exclude` is checked only after `copy-hooks` | With `exclude` as a symlink, `installGuard` refused at `step: "exclude"` but left `.agents/hooks.json` in the worktree; `git status --porcelain` showed `?? .agents/` |
+| 3, nit: no test for a symlinked source `hooks.json` | Not reproduced; the code refuses it through `regular(source)` |
+
+All three are tracked in [faelplg/demerzel#89](https://github.com/faelplg/demerzel/issues/89), to be fixed before the unit 2 Build, which is the first caller of `installGuard`. Until then nothing calls this code, so there is no runtime effect.
+
+### State and next step
+
+HOLD until #89 is fixed and its fix is critiqued in a vendor other than its Build's. Then unit 1 is `DONE`: every section 12 criterion has its evidence, and each objection was accepted with a fix.
+
+### Verifier report, verbatim
+
+The verifier's full text, as it wrote it to `.radiant/reports/TC-0006.1-verify.md` in the worktree. Only its title is dropped and its headings nested under this section.
+
+#### Verdict
+
+**PASS-WITH-CHANGES** (0 blocker, 0 major, 2 minor, 1 nit)
+
+- Role: `radiant-verifier` (independent cross-vendor review; neither Anthropic nor OpenAI)
+- Model: Gemini 4 Neon (High)
+- Target: `origin/main` at `106ba07` (merged unit 1 `6fba72e`, PR #78; commits inspected: `53a768a`, `e19cb07`, `64d3618..6fba72e`)
+- Date: 2026-12-09
+
+The two section 11 gaps from the 2026-12-09 orchestrator acceptance record are closed: the parity tests pass, the F1 capture rerun against `~/.local/share/tecbot-agy` produces zero fixture diff with the owner directory unchanged, all five round 1 fixes in `53a768a` remain intact, and `e19cb07` was audited in full. Two minor findings remain in the `exclude` path of `installGuard` (symlinked `<git-common-dir>/info` directory bypass and partial worktree writes before `exclude` refusal), plus one test-coverage nit.
+
+#### Commands run
+
+Note: the fresh worktree lacked `node_modules/` (gitignored), so `bun test` initially failed to resolve `typescript/unstable/ast`. Dev dependencies were hydrated offline from Bun's local cache with zero network access before rerunning step 1.
+
+| # | Command | Exit | Key output lines |
+| --- | --- | --- | --- |
+| 0a | `git rev-parse --short HEAD` | 0 | `106ba07` |
+| 0b | `git status --porcelain` | 0 | (empty) |
+| 0c | `git diff --stat 64d3618 6fba72e -- src test` | 0 | `8 files changed, 635 insertions(+)` (`src/herdr/agy/{guard,index,policy,settings}.ts`, `test/herdr/agy-preparation.test.ts`, `test/herdr/fixtures/agy/{capture.ts,expected.json,source.json}`) |
+| 0d | `git diff --stat 6fba72e HEAD -- src/herdr/agy test/herdr/agy-preparation.test.ts test/herdr/fixtures/agy` | 0 | (empty; unit 1 code and fixtures unchanged on `main` since merge) |
+| 1a | `bun test test/herdr/agy-preparation.test.ts` (before offline install) | 1 | `error: Cannot find module 'typescript/unstable/ast'` |
+| 1b | `bun install --frozen-lockfile --offline` | 0 | `+ @types/bun@1.4.2`, `+ typescript@7.0.2`, `6 packages installed [25.00ms]` |
+| 1c | `bun test test/herdr/agy-preparation.test.ts` | 0 | `59 pass`, `0 fail`, `252 expect() calls`, `Ran 59 tests across 1 file. [1307.00ms]` |
+| 2a | `bun test/herdr/fixtures/agy/capture.ts ~/.local/share/tecbot-agy` | 0 | `capture PASS: owner listing unchanged (58 files); normalized fixtures written` |
+| 2b | `git diff --exit-code test/herdr/fixtures/agy` | 0 | (empty) |
+| 2c | `git status --porcelain` | 0 | (empty) |
+| 3 | `grep -rnE "/Users/\|/home/\|\.local/share" src/ test/herdr/fixtures/agy/` | 1 | (no matches) |
+
+#### Capture result
+
+**No diff.**
+
+Rerunning `bun test/herdr/fixtures/agy/capture.ts ~/.local/share/tecbot-agy` exited `0` with `capture PASS: owner listing unchanged (58 files); normalized fixtures written` (all 58 files under `~/.local/share/tecbot-agy` had identical paths, sizes, and mtimes before and after). Both `test/herdr/fixtures/agy/expected.json` and `test/herdr/fixtures/agy/source.json` matched the committed files byte-for-byte (`git diff --exit-code test/herdr/fixtures/agy` exited `0` with no output; `git status --porcelain` exited `0` empty). All four owner source SHA-256 digests remain unchanged since the 2026-12-07 capture.
+
+#### Findings
+
+##### 1. Minor (security): `installGuard` does not `lstat`-check `<git-common-dir>/info` before traversing it for `exclude`
+
+- **Location:** `src/herdr/agy/guard.ts:58-62`
+- **Evidence:**
+  ```ts
+  const exclude = join(common.stdout, "info", "exclude"); file = exclude;
+  mkdirSync(dirname(exclude), { recursive: true });
+  const text = destination(exclude) ? readFileSync(exclude, "utf8") : "";
+  const entry = `${guardFiles.directory}/`;
+  if (!text.split("\n").includes(entry)) appendFileSync(exclude, `${text && !text.endsWith("\n") ? "\n" : ""}${entry}\n`);
+  ```
+  Commit `e19cb07` guards the final file component (`exclude`) with `destination(exclude)` (`lstatSync`), but never validates its parent directory `dirname(exclude)` (`<git-common-dir>/info`). If `<git-common-dir>/info` is a symlink pointing to an existing directory outside the Git directory:
+  1. `mkdirSync(dirname(exclude), { recursive: true })` follows the symlink, sees a directory, and succeeds without error.
+  2. `destination(exclude)` calls `lstatSync("<common>/info/exclude")`, which by POSIX semantics dereferences intermediate directory symlinks (`info`) and only refrains from dereferencing the final component (`exclude`). If `<outside>/exclude` is absent (`ENOENT`) or a regular file, `destination(exclude)` accepts it.
+  3. `appendFileSync(exclude, ...)` then creates or appends `.agents/\n` to `<outside>/exclude`, writing outside the Git directory.
+  (This mirrors round 1 finding 1, where both `.agents` and the files inside it required `lstat` checks. Rated minor rather than major because `.git/info` is not trackable in a Git tree and requires prior write access to `.git/`.)
+- **Smallest fix:**
+  Validate the `info` directory with `destination(infoDir, true)` before `mkdirSync(infoDir, { recursive: true })` (setting `file = infoDir` during that check, then `file = exclude` before `destination(exclude)`). Add a test in `test/herdr/agy-preparation.test.ts` where `.git/info` is symlinked to an outside directory and assert refusal without creating or modifying `<outside>/exclude`.
+
+##### 2. Minor: `installGuard` creates `.agents/` and writes `.agents/hooks.json` before validating `.git/info/exclude`
+
+- **Location:** `src/herdr/agy/guard.ts:51-60` and `test/herdr/agy-preparation.test.ts:134-147`
+- **Evidence:**
+  `installGuard` preflights `.agents`, `.agents/hooks.json`, and `.agents/tecbot-guard.json` at lines 45-50 before any write, so those refusals leave the scratch root snapshot completely unchanged (`test/herdr/agy-preparation.test.ts:178-201`). By contrast, `exclude` validation runs at line 60, *after* `copy-hooks` (lines 52-53: `mkdirSync(directory, { recursive: true }); copyFileSync(source, hooks);`). When `.git/info/exclude` is a symlink, dangling symlink, or directory, `installGuard` refuses at step `"exclude"` without writing through the symlink and without writing `tecbot-guard.json`, **but it has already created `<worktree>/.agents` and copied `<worktree>/.agents/hooks.json`**, leaving an unexcluded file in the worktree. Accordingly, `test/herdr/agy-preparation.test.ts:134-147` checks only that the outside target is untouched and `tecbot-guard.json` is absent, not that the root snapshot is unchanged.
+  (This preserves K3's strict step order and "no later write", but does not refuse an unsafe `.git/info/exclude` before any write.)
+- **Smallest fix:**
+  Resolve `common` and preflight `destination(dirname(exclude), true)` and `destination(exclude)` before line 51 (`copy-hooks`), keeping the `mkdirSync(dirname(exclude))` and `appendFileSync(exclude, ...)` write in the `exclude` step after `copy-hooks` (matching how `existing-state` preflights `tecbot-guard.json` before `copy-hooks` while writing it later in `guard-state`). Update `refuses unsafe exclude` in `test/herdr/agy-preparation.test.ts:134-147` to assert `expect(snapshot(f.root)).toEqual(before)`.
+
+##### 3. Nit: `guard-source` refusal loop omits `symlink-hooks`
+
+- **Location:** `test/herdr/agy-preparation.test.ts:169-177`
+- **Evidence:**
+  The `guard-source` test loop exercises `missing-script`, `nonexecutable`, `missing-hooks`, `directory-script`, `symlink-script`, and `directory-hooks`, omitting `symlink-hooks`. `installGuard` checks `source` through the same `regular(source)` helper (`src/herdr/agy/guard.ts:40`), so symlinked source `hooks.json` is rejected in code, just not explicitly asserted in the loop.
+- **Smallest fix:**
+  Add `"symlink-hooks"` to the `guard-source` test array at `test/herdr/agy-preparation.test.ts:169`.
+
+#### What was verified clean
+
+- **K1 (`src/herdr/agy/policy.ts`, `test/herdr/agy-preparation.test.ts:261-314`):** Typed policy data matches the captured filtered settings byte-for-byte; `isTecbotKey` is case-insensitive (`/^tecbot/i`); `guardFiles`, `guardState`, and all five `TECBOT_AGY_` environment variables live only in `policy.ts`. The compiler-scanner literal check (`ts.createScanner` via `typescript/unstable/ast`) properly skips comments, handles division vs. regex rescanning (including after control parens), and rescans template middle/tail tokens with nested `{}` depth.
+- **K2 (`src/herdr/agy/settings.ts`):** Refuses empty or non-absolute `home` before writes; resolves `worktree` with `realpathSync`; preserves `trustedWorkspaces` order and deduplicates `worktree`; substitutes `<HOME>` literally via replacer callback (immune to `$&` metacharacters); rejects `tecbot`-prefixed keys on both `policy` and emitted `settings`; creates missing parent directories; writes via `{ flag: "wx" }` temp file in the target directory + `renameSync` (which replaces rather than follows a symlink at `input.file`) and cleans up temp files in `finally` without disturbing existing files on failure.
+- **K3 worktree destinations and sources (`src/herdr/agy/guard.ts:11-50`):** `regular()` and `destination()` use `lstatSync` and treat only `ENOENT` as absent. Symlinked or nonregular `<guardDir>/agy-guard.py`, `<guardDir>/hooks.json`, `<worktree>/.agents`, `<worktree>/.agents/hooks.json` (including dangling), and `<worktree>/.agents/tecbot-guard.json` (including dangling) are all refused before any write. Tracked `.agents` (`git ls-files`) and differing regular `hooks.json` are refused before any write. Git invocations go strictly through `src/core/git.ts`; no new process site was added.
+- **K4 (`src/herdr/agy/guard.ts:73-93`):** Strictly read-only; validates all five paths (`.agents`, `hooks.json` + SHA-256, `tecbot-guard.json` + exact `guardState(autoApprove)` bytes, `settingsFile` + JSON object without `tecbot` keys, and executable `agy-guard.py`) with `lstatSync` and reports the first failing file.
+- **K5, K6, F1-F4:** No guard engine, allowlist copy, guard payload/decision fixture, or private path exists in `src/` or `test/herdr/fixtures/agy/`. `src/herdr/agy/index.ts` exports exactly `writeAgySettings`, `installGuard`, and `checkGuard`. `source.json` contains only the four 64-hex SHA-256 digests with no capture date.
+- **Commit `e19cb07` tests and mutation:** The 5 new tests in `test/herdr/agy-preparation.test.ts:134-158` genuinely exercise symlinked, dangling, directory, regular (unterminated prior line, idempotent), and missing `.git/info/exclude`. The recorded mutation (restoring `existsSync` in `guard.ts:60`) is real and directly targets the exact bug fixed by `e19cb07`, causing all three `refuses unsafe exclude` tests to fail by assertion.
+- **Round 1 fixes in `53a768a` vs. verification report:** All five findings listed in `docs/project/verification/2026-12-08-tc-0006-1-radiant-harness-adapters.md` (lines 383-390 and 583-590) match `git show 53a768a` and remain intact at `106ba07`:
+  1. `destination()` `lstat` preflight for `.agents`, `hooks.json`, and `tecbot-guard.json` plus 5 symlink / 3 nonregular snapshot tests.
+  2. Fixture scan test rejecting `/private/`, `/var/folders/`, `/Users/`, `/home/`, `.local/share`, `dmz-agy-capture-`, and non-digest metadata in `source.json`.
+  3. `ts.createScanner`-based `policyLiterals()` with division/regex/comment/template tokenizer test.
+  4. Deduplicated error path prefixes in `guard.ts` with exact-message assertions.
+  5. Static `mkdirSync`, removed unused `.agents-marker`, `/var/folders/` check in `capture.ts`, and `Revision 0.16` grouped before `## Feito` in `docs/project/PLAN.md:39`.
+
+#### What could not be verified
+
+- **Live runtime reproduction of findings 1 and 2 via `bun -e`:** Attempting to run an inline `bun -e` reproduction in `/tmp` was blocked by this session's `agy-guard` hook because the command string referenced `.agents/` (which the guard blocks by policy). Both findings are established directly from `src/herdr/agy/guard.ts:51-62` and `test/herdr/agy-preparation.test.ts:134-147` by static control-flow and POSIX `mkdir`/`lstat`/`open` semantics.
+- **Full `DEMERZEL_RADIANT_ROOT=... bun run check` and `bun run test:core`:** Not in the verification brief's command list and not run here (already recorded green on CI `48091895564` for PR #78).
+- **Round 2 critique text:** As noted in the orchestrator acceptance record, the original round 2 review text was not retained; this verification independently audited `53a768a` and `e19cb07` directly against the contract and report.
