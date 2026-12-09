@@ -49,7 +49,7 @@ export function installGuard(input: { worktree: string; guardDir: string; autoAp
     step = "existing-state"; file = join(directory, guardFiles.state);
     destination(file);
     // lstat follows a symlinked parent, so info is checked before exclude.
-    step = "existing-exclude"; file = directory;
+    step = "existing-exclude"; file = input.worktree;
     const common = git(input.worktree, ["rev-parse", "--path-format=absolute", "--git-common-dir"], input.env);
     if (common.code !== 0 || !common.stdout) throw new Error(`git common directory failed: ${common.stderr}`);
     const info = join(common.stdout, "info"), exclude = join(info, "exclude");
@@ -61,8 +61,9 @@ export function installGuard(input: { worktree: string; guardDir: string; autoAp
     mkdirSync(directory, { recursive: true });
     copyFileSync(source, hooks);
     const hooksSha256 = sha256(hooks);
-    step = "exclude"; file = exclude;
+    step = "exclude"; file = info;
     if (!infoExists) mkdirSync(info);
+    file = exclude;
     const text = excludeExists ? readFileSync(exclude, "utf8") : "";
     const entry = `${guardFiles.directory}/`;
     if (!text.split("\n").includes(entry)) appendFileSync(exclude, `${text && !text.endsWith("\n") ? "\n" : ""}${entry}\n`);

@@ -161,9 +161,10 @@ describe("guard installation and captured parity (K3, K5, F3)", () => {
     expect(result).toEqual({ ok: false, step: "existing-exclude", message: `${info}: expected a real directory, not a symlink` });
     expect(snapshot(f.root)).toEqual(before);
   });
-  for (const kind of ["regular", "missing"]) test(`installs with ${kind} exclude idempotently; catches lost creation or newline preservation`, () => {
+  for (const kind of ["regular", "missing", "missing-file"]) test(`installs with ${kind} exclude idempotently; catches lost creation or newline preservation`, () => {
     const f = setup(), exclude = join(f.worktree, ".git/info/exclude");
     if (kind === "regular") writeFileSync(exclude, "prior");
+    else if (kind === "missing-file") rmSync(exclude);
     else rmSync(dirname(exclude), { recursive: true });
     expect(f.install().ok).toBe(true);
     const first = readFileSync(exclude, "utf8");
@@ -231,6 +232,34 @@ describe("guard installation and captured parity (K3, K5, F3)", () => {
     const result = installGuard({ worktree: f.worktree, guardDir: f.guardDir, autoApprove: false, env: { ...f.env, PATH: shim } });
     failure(result, ".agents", "status");
     expect(readFileSync(join(f.worktree, ".agents/tecbot-guard.json"), "utf8")).toBe(guardState(false));
+  });
+  test("refuses a common Git directory lookup failure before writes, naming the worktree; catches late or misattributed lookup errors", () => {
+    const f = setup(), shim = join(f.root, "bin"); mkdirSync(shim);
+    writeFileSync(join(shim, "git"), `#!/bin/sh\ncase "$1" in\nls-files) exit 0;;\nrev-parse) echo "no common dir" >&2; exit 1;;\nesac\n`, { mode: 0o755 });
+    const before = snapshot(f.root);
+    const result = installGuard({ worktree: f.worktree, guardDir: f.guardDir, autoApprove: false, env: { ...f.env, PATH: shim } });
+    expect(result).toEqual({ ok: false, step: "existing-exclude", message: `${f.worktree}: git common directory failed: no common dir` });
+    expect(snapshot(f.root)).toEqual(before);
+  });
+  test("stops at an exclude write failure before the flag, naming the exclude; catches writes after a failed exclude", () => {
+    const f = setup(), exclude = join(f.worktree, ".git/info/exclude");
+    chmodSync(exclude, 0o444);
+    try {
+      const result = f.install();
+      failure(result, exclude, "exclude");
+      expect(result.ok ? "" : result.message).toStartWith(`${exclude}: `);
+      expect(existsSync(join(f.worktree, ".agents/tecbot-guard.json"))).toBe(false);
+    } finally { chmodSync(exclude, 0o644); }
+  });
+  test("names the info directory when creating it fails; catches misattributed mkdir errors", () => {
+    const f = setup(), git = join(f.worktree, ".git"), info = join(git, "info");
+    rmSync(info, { recursive: true }); chmodSync(git, 0o555);
+    try {
+      const result = f.install();
+      failure(result, info, "exclude");
+      expect(result.ok ? "" : result.message).toStartWith(`${info}: `);
+      expect(existsSync(join(f.worktree, ".agents/tecbot-guard.json"))).toBe(false);
+    } finally { chmodSync(git, 0o755); }
   });
   test("stops at a Git listing error without later writes; catches errors treated as untracked", () => {
     const f = setup(); rmSync(join(f.worktree, ".git"), { recursive: true });
