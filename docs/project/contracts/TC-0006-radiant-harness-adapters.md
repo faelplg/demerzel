@@ -2,7 +2,13 @@
 
 **Contract ID:** `TC-0006`\
 **Template version:** `0.4`\
-**Contract revision:** 6, 2026-12-09. Revision 6, requested by the owner
+**Contract revision:** 7, 2026-12-09. Revision 7, approved by the owner
+on 2026-12-09 with the unit 2 activation, adds a `radiant-units` block for
+unit 2 only, so `demerzel units` can read the active contract and
+`demerzel dispatch TC-0006.2` can launch its Build. It changes neither the
+two-unit split, the boundary, the outputs nor the acceptance criteria: an
+amendment, per Radiant's execution units rules (section 4, "Execution
+units"). Revision 6, requested by the owner
 on 2026-12-09 before the unit 2 Build, is a minimal amendment that changes
 neither the split, the outputs nor the acceptance criteria: the Radiant
 reference keeps `ba7011b` and records how unit 2 runs under the project
@@ -74,7 +80,8 @@ command without the guard. No secret, no new dependency and no new egress
 of Demerzel's own; test effects stay in temporary repositories, with the
 fake backend or the fake herdr, and the herdr scenario on its own isolated
 server\
-**Capability:** `default`\
+**Capability:** `default` for unit 1; `deep` for unit 2, set with its
+reason in the `radiant-units` block of section 4\
 **Engineering Baseline:** `Radiant Engineering Baseline v0.1`\
 **Engineering Profile:** `docs/project/ENGINEERING-PROFILE.md`\
 **Radiant reference:** `ba7011b4f75f0bb7a9bdcc122ec5b8168402960d`, the
@@ -398,7 +405,29 @@ output 10. `DENIED` for anything else.
 
 Two units, each its own Build, PR, entry commit, verification report, CI
 and independent critique, chosen by the owner on 2026-12-07 (decision 9).
-No `radiant-units` block: the units are dispatched by hand until #61.
+Unit 1 was dispatched by hand and merged in #78 (`6fba72e`) before the
+block below existed, so it has no Demerzel registry task and is not listed:
+a `depends_on` on it would make `demerzel dispatch TC-0006.2` refuse with
+"no task with that ID is in the registry" (`src/core/dependency.ts`). The
+dependency holds through the base instead, since every `main` base contains
+`6fba72e`. Unit 2 may be dispatched with `demerzel dispatch TC-0006.2`.
+`capability: deep` keeps the floor for this tier 2 unit even if routing
+changes; on Codex it resolves to the same model as `standard`.
+
+```yaml radiant-units
+units:
+  # TC-0006.1 merged in #78 (6fba72e) before this block existed, outside
+  # the Demerzel registry; its effects are already in every base on main.
+  - id: TC-0006.2
+    role: radiant-dev
+    capability: deep
+    capability_reason: "Tier 2: the agy launch must install and check the user's guard hook before the first agent command, a security boundary."
+    requires: []
+    objective: Read cli, efforts and role access from the pinned Radiant adapters, drop the herdr harness list, and launch agy-routed units with the guard and --mode plan for read roles.
+    writes: [src/herdr/, src/radiant/catalog.ts, src/radiant/route.ts, src/radiant/dispatch.ts, src/radiant/index.ts, src/cli/run.ts, src/cli/doctor.ts, src/core/backend.ts, src/core/commands/dispatch.ts, src/core/commands/resume.ts, src/core/fake-backend.ts, src/core/index.ts, test/herdr/, test/radiant/, test/core/, test/cli.test.ts, README.md, docs/architecture/model.c4, docs/architecture/README.md, docs/architecture/generated/text-alternatives.md, docs/project/verification/]
+    depends_on: []
+    done_when: "bun run check passes at the pin, the agy launch test fails on 5318475 and passes on the PR head, and AC-agy-1 to AC-agy-4 and the #60 synthetic adapter test are in the traceability table."
+```
 
 - **Unit TC-0006.1, PR 1: the agy session preparation in TypeScript, with
   parity.** Outputs 1 (Spec 0.21 and Plan 0.16 for the whole contract, in
