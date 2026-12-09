@@ -4,7 +4,7 @@ Status: not started. Unit 2 is active from the commit that points `ACTIVE.md` to
 
 ## Probes Q3 and Q4
 
-Run on 2026-12-09 by the orchestrator (`claude-code`, model `claude-opus-5-5`) with the owner present, on the owner's Mac, following contract section 11, "Probes for the owner", word for word. Scratch folders were under `/tmp`, never in herdr session `lab`. The model was the light `agy` model the contract names, `gemini-4-hydrogen-low`, passed with `--model`; the JSON output does not echo the model.
+Run on 2026-12-09 by the orchestrator (`claude-code`, model `claude-opus-5-5`) with the owner present, on the owner's Mac, following contract section 11, "Probes for the owner", word for word. Scratch folders were under `/tmp`. No probe used a herdr command, tab or agent, so no herdr session state was touched. Q3a and Q4 ran as plain child processes of the orchestrator's shell; that shell belongs to a pane of herdr session `lab` (tab `demerzel-60-human`), so strictly they ran under `lab`, which section 11 rules out. Q3b ran outside herdr. The model was the light `agy` model the contract names, `gemini-4-hydrogen-low`, passed with `--model`; the JSON output does not echo the model.
 
 Version note: the installed agy is 1.5.27. The contract was written against 1.5.23. These results hold for 1.5.27, the version unit 2 will launch.
 
@@ -34,7 +34,7 @@ Both stderr files were empty. `--mode plan` wins over `agentMode: auto` from `--
 
 ### Q3b
 
-Run interactively by the owner in a terminal outside herdr `lab`, in the same `$Q` and with the same `--settings` file, through a launcher script that checks each path and then runs the command of section 11 unchanged. The owner typed the prompt of section 11. agy asked three times:
+Run interactively by the owner in a Warp terminal, outside herdr (an earlier attempt in a `lab` tab, `demerzel-probe-q3b`, did not complete), in the same `$Q` and with the same `--settings` file, through a launcher script that checks each path and then runs the command of section 11 unchanged. The owner typed the prompt of section 11. agy asked three times:
 
 1. To trust the folder, at start.
 2. To approve its implementation plan, whose only change was creating `.radiant/reports/probe.md` with `beta`. The owner approved it.
