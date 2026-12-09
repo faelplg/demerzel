@@ -2,7 +2,7 @@
 
 **Contract ID:** `TC-0007`\
 **Template version:** `0.4`\
-**Contract revision:** 2, 2026-12-08. Revision 1 received the cross-vendor
+**Contract revision:** 3, 2026-12-08. Revision 1 received the cross-vendor
 critique of `agy` in `gemini-4-neon-high`, role `radiant-grill`: verdict
 CHANGES REQUESTED, with four blockers, seven majors, eight minors and one
 missing question. The contract author checked each against the code and
@@ -10,8 +10,9 @@ accepted all of them, B3 with a different fix (Git does not read a
 `.gitignore` that is a symlink), and applied them in revision 2 before any
 Build. Q3 now states the critic's trade-off for the owner and Q8 is new.
 A second round by the same critic found no blocker, one major and two
-nits, all applied in revision 2
-([critique](../verification/2026-12-08-tc-0007-grill.md))\
+nits, all applied in revision 2. Revision 3 applies the 4 Copilot review
+threads of PR #85
+([critique and review](../verification/2026-12-08-tc-0007-grill.md))\
 **Project:** `demerzel`\
 **Iteration:** a new Plan increment for
 [faelplg/demerzel#80](https://github.com/faelplg/demerzel/issues/80),
@@ -32,9 +33,10 @@ creates `.demerzel.json` in that project, and, on request, creates a
 workspace in the owner's live herdr session. A wrong path, an overwrite, or
 a write through a symlink would change the owner's dotfiles or another
 repository, and a repeated workspace create would break the label lookup
-every `dispatch` depends on. No secret, no deletion, no new dependency and
-no network; every effect can be undone by hand. Test effects stay in
-temporary directories with an isolated `HOME` and XDG, and a fake herdr\
+every `dispatch` depends on. No secret, no deletion, no new dependency, and
+setup opens no network connection; every effect can be undone by hand.
+Test effects stay in temporary directories with an isolated `HOME` and
+XDG, and a fake herdr\
 **Capability:** `default`\
 **Engineering Baseline:** `Radiant Engineering Baseline v0.1`\
 **Engineering Profile:** `docs/project/ENGINEERING-PROFILE.md`\
@@ -196,17 +198,38 @@ does not change them, and it does not call `resolveProject` (section 3).
 
 - `git`, only in temporary repositories of the tests, and in the project
   given to setup, only for `rev-parse` and `check-ignore`.
-- herdr: the fake herdr on `PATH` in every test; the real herdr only for
-  `herdr workspace create --help` and for `bun run scenario:herdr` on its own
-  isolated server, never in session `lab`.
+- herdr, for the Build: the fake herdr on `PATH` in every test; the real
+  herdr only for `herdr workspace create --help` (read-only) and for
+  `bun run scenario:herdr` on its own isolated server. The Build and every
+  test never use session `lab`.
+- herdr session `lab`, only by the orchestrator, outside the Build, after
+  the Completion report and the green CI, in exactly two uses of
+  section 11:
+  - the independent critique, which starts the critic's harness
+    (`claude-code` or `agy`, as the owner chooses) in a named tab of the
+    `demerzel` workspace and closes that tab when done; the critic only
+    reads, and runs no `demerzel setup` in `lab`;
+  - the owner smoke's `demerzel setup --create-workspace`, plan and
+    `--apply`, against `lab`, only with the owner present and only if the
+    owner asks for it on the spot.
+- The owner's real `HOME` and XDG config, only in the owner smoke, by the
+  orchestrator with the owner present; never by the Build or a test.
 - A clean checkout of `faelplg/architecture-systems` at the revision in
   `docs/architecture/.architecture-systems.json`, read only, for the
   architecture tools.
-- No `claude`, `codex` or `agy`.
+- No `claude`, `codex` or `agy` in the Build; the critic's harness above is
+  the orchestrator's.
 
 ### Network
 
-`DENIED`. Setup itself opens no connection.
+`ALLOWED FOR` only two fetches of the verification commands of section 11,
+each when the package is not already in the local cache:
+`npx --yes likec4@1.61.1` fetching that exact package, and
+`bun install --frozen-lockfile` fetching exactly the packages pinned in
+`bun.lock`. `DENIED` for anything else, in the Build and in every test.
+Setup itself opens no connection. The critic's harness of the independent
+critique connects to its own model provider; that is the orchestrator's,
+outside the Build.
 
 ### Execution units
 
@@ -340,32 +363,51 @@ Command and plan (Spec 4):
   umask; an appended `.gitignore` keeps its mode.
 - [ ] S6. The `lstat` checks of L1 and S6 run before any Git call that reads
   `.gitignore`. An existing target with any content, including invalid
-  JSON or content that differs from the plan, is reported `kept` and not
-  read beyond `lstat` and, for `config.json`, a parse that only adds a next
-  step ("run demerzel doctor"). A target that exists and is not a regular
+  JSON or content that differs from the plan, is reported `kept`, is never
+  changed, and is not read beyond `lstat` and, for `config.json`, the
+  `loadConfig` and `parseHerdrConfig` parse. Without `--create-workspace`,
+  a `config.json` that either rejects only adds a next step ("run demerzel
+  doctor") and the run goes on, in plan and apply modes. With
+  `--create-workspace`, the workspace step needs that file's session and
+  labels, so the same rejection refuses `config-invalid` by W1, before any
+  write, in plan and apply modes; that refusal lists nothing, like every
+  refusal (R1), and the file is never changed (Q9). A target that exists
+  and is not a regular
   file (a directory, a FIFO), or an XDG config base or `<base>/demerzel`
   that exists and is not a directory, refuses `setup-unreadable` with no
   effect.
 
 Linked paths:
 
-- [ ] L1. The checked components are: the `--project` path as given; for
-  the user config, the XDG config base (`$XDG_CONFIG_HOME` or
-  `$HOME/.config`), `<base>/demerzel` and the file; for project files,
-  `<work tree>/.gitignore` and `<work tree>/.demerzel.json`. Trailing
-  slashes are removed from each component, except for `/` itself, before
-  its `lstat`, so `--project link/` is still seen as a symlink. Ancestors
-  above these, such as macOS `/tmp` or `/var`, are not checked.
+- [ ] L1. No ancestor is trusted: setup checks every component of each
+  write path with `lstat`, from the first one below `/` down, so a
+  symlinked parent counts like the last component. The checked paths are:
+  - for the user config, `$XDG_CONFIG_HOME/demerzel/config.json` when the
+    variable is absolute, else `$HOME/.config/demerzel/config.json`, down
+    to the first component that does not exist, which setup then creates;
+  - for project files, the `--project` path made absolute against the
+    current directory, down to its end, then `<work tree>/.gitignore` and
+    `<work tree>/.demerzel.json`. `<work tree>` is the real path `rev-parse`
+    gives (section 3), so it holds no symlink of its own.
+
+  A `.` component is skipped, and `..` goes to the parent of the prefix
+  checked so far, which is exact because that prefix was just found to
+  hold no symlink. Trailing slashes are removed from each component,
+  except for `/` itself, before its `lstat`, so `--project link/` is still
+  seen as a symlink. On macOS, `/tmp` and `/var` are symlinks to
+  `/private/tmp` and `/private/var`, so a path given through them is
+  linked; tests take the real path of their temporary root (section 11).
 - [ ] L2. Without `--allow-linked`, any checked component that is a symlink,
   for an item that would be created or appended, refuses `linked-path`,
   exit 2, before any effect. The message names the component and the
   symlink's target; `next` says to rerun with `--allow-linked` after
-  checking where it points. The `--project` path counts as a component of
-  each project item. A symlink that only items already kept go through
-  does not refuse.
-- [ ] L3. With `--allow-linked`, setup writes through a linked `--project`
-  path, a linked XDG config base and a linked `<base>/demerzel`. Two cases
-  refuse even with the flag, by Q8:
+  checking where it points, or to pass the real path. Every component of
+  the `--project` path counts for each project item. A symlink that only
+  items already kept go through does not refuse.
+- [ ] L3. With `--allow-linked`, setup writes through any linked component
+  of L1, a parent included; the walk then goes on from the link's real
+  path, as the system resolves it. Two cases refuse even with the flag, by
+  Q8:
   - a `.gitignore` that is a symlink, which Git does not read (section 3),
     refuses `linked-path` with or without the flag, and `next` says to
     replace it with a regular file;
@@ -384,9 +426,11 @@ Workspace (Spec 2.5 and 4):
 - [ ] W1. `--create-workspace` resolves the session and labels from the
   effective config: the existing file through `loadConfig` and
   `parseHerdrConfig`, or the planned content. An existing file that either
-  rejects refuses `config-invalid`; the `radiant` block is not checked for
-  this step. herdr stopped, below the minimum, or failing the `status` probe
-  or the first `api snapshot` refuses `backend-unavailable` or
+  rejects refuses `config-invalid`, although S6 keeps that file without
+  `--create-workspace`: a create from a session or labels guessed around
+  an invalid file could land in the wrong session, and the refusal changes
+  no file (Q9). The `radiant` block is not checked for this step. herdr
+  stopped, below the minimum, or failing the `status` probe or the first `api snapshot` refuses `backend-unavailable` or
   `backend-version`. These checks, and the snapshot lookup, run before any
   file write, in plan and apply modes alike.
 - [ ] W2. At the first lookup: exactly one workspace with the label is
@@ -546,8 +590,9 @@ the link to the green run on the Build PR.
   unchanged.
 - AC15 guard: the test helper builds the environment and fails the test if
   any path in an envelope, or any path the hooks see, is outside the test's
-  temporary root. The real `$HOME/.config/demerzel` is never used as a
-  canary.
+  temporary root. The temporary root is taken with `realpath` first, since
+  macOS `/var` and `/tmp` are symlinks (L1). The real
+  `$HOME/.config/demerzel` is never used as a canary.
 
 ### Mutation
 
@@ -558,8 +603,9 @@ code:
 - `link` replaced by `rename` (overwrite of an existing `config.json`);
 - the temporary file opened without `O_EXCL`, or without `O_NOFOLLOW`;
 - the `.gitignore` append opened without `O_NOFOLLOW`, or with `O_CREAT`;
-- the symlink check removed, limited to the final file, or run without
-  removing trailing slashes;
+- the symlink check removed, limited to the final file, limited to the
+  components below `--project` and the XDG config base (a symlinked parent
+  of either not refused), or run without removing trailing slashes;
 - a dangling symlink at a final path reported `kept`;
 - `EEXIST` on a new `.gitignore` reported `kept` without the second
   `check-ignore`;
@@ -572,6 +618,8 @@ code:
   second lookup before the create;
 - an ambiguous label treated as found;
 - the workspace check moved after the file writes;
+- an existing `config.json` that `loadConfig` rejects refused without
+  `--create-workspace`, or let through to a create with it (S6, W1);
 - `config.json` created with the default mode;
 - an apply with a `failed` item exiting 0, or one with only `created` and
   `kept` items exiting 1 (R2 as proposed);
@@ -636,12 +684,19 @@ Git repository with no `.gitignore`.
 - [ ] AC3. `--apply` again exits 0, every item is reported `kept`, and no
   byte or mtime of any file changes.
 - [ ] AC4. An existing `config.json` with different content stays byte
-  identical, with its mtime and mode, and is reported `kept`.
+  identical, with its mtime and mode, and is reported `kept`. An existing
+  `config.json` that is not valid JSON, without `--create-workspace`, is
+  also `kept` and byte identical, `next` names `demerzel doctor`, and plan
+  and apply exit 0 when no item fails; with `--create-workspace`, plan and
+  apply refuse `config-invalid`, exit 2, with no file written, no herdr
+  create, and the file byte identical (S6, W1, Q9).
 - [ ] AC5. In a project without `.radiant.json`, no `.radiant.json` is
   created and `next` names the Radiant adoption.
 - [ ] AC6. A `--project` path that is a symlink into another repository,
   given with and without a trailing slash, refuses `linked-path` with no
-  effect anywhere without `--allow-linked`, and is written with it. A
+  effect anywhere without `--allow-linked`, and is written with it; so does
+  `--project <repo>/<link>/sub`, whose parent `<link>` is a symlink into
+  another repository (L1). A
   `.gitignore` that is a symlink, dangling or not, refuses `linked-path`
   with and without the flag (L3, Q8), and its target is unchanged.
 - [ ] AC7. `--apply --create-workspace` with no workspace for the label
@@ -657,7 +712,9 @@ Git repository with no `.gitignore`.
   in `src/`, and the AC1 to AC8 tests assert setup's exact English lines.
 - [ ] AC10. A `~/.config/demerzel` directory that is a symlink (a dotfiles
   layout) refuses `linked-path` without `--allow-linked`, and nothing is
-  written in the link's target; a dangling symlink at `config.json` refuses
+  written in the link's target; an absolute `XDG_CONFIG_HOME` whose parent
+  is a symlink refuses `linked-path` the same way (L1); a dangling symlink
+  at `config.json` refuses
   `linked-path` without the flag and `setup-unreadable` with it (Q8); an
   XDG config base that is a file refuses `setup-unreadable`.
 - [ ] AC11. At every injected interruption point of section 11 the final
@@ -779,7 +836,10 @@ Known limitations, to record in the report:
 - another client can create a workspace with the same label between the
   second lookup and the create; setup then reports `failed` and leaves both;
 - setup does not repair an existing `config.json` that lacks
-  `radiant.root` or holds invalid content; it points to `doctor`;
+  `radiant.root` or holds invalid content; it points to `doctor`, and
+  `--create-workspace` refuses `config-invalid` until the file is fixed;
+- a path given through a system symlink, such as macOS `/tmp` or `/var`,
+  needs `--allow-linked` or the real path (L1);
 - a `.gitignore` kept as a symlink (a dotfiles layout) cannot receive the
   entry, since Git does not read it; the user replaces it by hand;
 - the `.gitignore` and `.demerzel.json` changes stay uncommitted until the
@@ -847,7 +907,11 @@ proposed one is a contract revision.
 - **Q6.** The issue refuses a symlink "into another repository". Proposed,
   stricter: any symlink among the checked components of L1 refuses without
   `--allow-linked`, wherever it points, which also covers a
-  `~/.config/demerzel` linked from dotfiles.
+  `~/.config/demerzel` linked from dotfiles. L1 checks every component of
+  each write path, not only the last ones (Copilot review of PR #85), so a
+  symlinked parent of `--project`, `$HOME` or `XDG_CONFIG_HOME` refuses
+  too, including macOS `/tmp` and `/var` when a path is given through
+  them.
 - **Q7.** New refusal codes for Spec section 5. Proposed: `linked-path`,
   `setup-value-missing` (Q1) and `setup-unreadable` (`HOME` unset with no
   absolute `XDG_CONFIG_HOME`, a target or parent of the wrong type, a
@@ -870,3 +934,12 @@ proposed one is a contract revision.
   `.gitignore`, dangling or not, refuses `linked-path` with or without the
   flag, with a next step to replace it with a regular file (L3, AC6,
   AC10).
+- **Q9.** An existing `config.json` that `loadConfig` or
+  `parseHerdrConfig` rejects (Copilot review of PR #85). The issue keeps
+  every existing file and reports it kept, while with `--create-workspace`
+  the session and labels come from that file. Proposed: without
+  `--create-workspace`, the file is `kept` with a `demerzel doctor` next
+  step and the run goes on; with it, plan and apply refuse
+  `config-invalid`, exit 2, before any write or herdr call that creates,
+  since a create from a guessed session could land in the wrong session.
+  The file is never changed in either mode (S6, W1, AC4).
