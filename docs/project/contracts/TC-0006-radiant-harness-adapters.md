@@ -5,7 +5,8 @@
 **Contract revision:** 6, 2026-12-09. Revision 6, requested by the owner
 on 2026-12-09 before the unit 2 Build, is a minimal amendment that changes
 neither the split, the outputs nor the acceptance criteria: the Radiant
-reference moves to the pin of #82; `src/cli/doctor.ts`, added by #83 after
+reference keeps `ba7011b` and records how unit 2 runs under the project
+pin moved by #82; `src/cli/doctor.ts`, added by #83 after
 revision 5, enters the allowed paths and H4, because H3's required `facts`
 argument breaks its `HerdrBackend` call; and the unit 2 schedule counts
 from its activation date, since the dates of revision 5 have passed with
@@ -71,12 +72,17 @@ server\
 **Capability:** `default`\
 **Engineering Baseline:** `Radiant Engineering Baseline v0.1`\
 **Engineering Profile:** `docs/project/ENGINEERING-PROFILE.md`\
-**Radiant reference:** `18e9b251e2d2816dc35bba8f317d90c26f2b413f`, the pin
-of `.radiant.json` since #82. Revisions 1 to 5 and the inputs of section 3
-were written at `ba7011b4f75f0bb7a9bdcc122ec5b8168402960d`; between the two
-Radiant changed only its CI (`18e9b25`), and the `cli` and `efforts` of
-every adapter are the same, so section 3 still holds. This contract needs no
-change in Radiant and no further pin bump\
+**Radiant reference:** `ba7011b4f75f0bb7a9bdcc122ec5b8168402960d`, the
+reference this contract started with, kept by the owner's decision in Spec
+0.22 ("Execution history") and Radiant's "No silent update". #82 moved the
+project pin in `.radiant.json` to `18e9b251e2d2816dc35bba8f317d90c26f2b413f`,
+which changed only Radiant's CI: the `cli` and `efforts` of every adapter
+and the role `access` are the same, so section 3 still holds. Wherever this
+contract says "the pin" for a command, such as `DEMERZEL_RADIANT_ROOT` in
+section 12, it means the `.radiant.json` pin, which `bun run check`
+enforces; that move is not a pin bump this contract needs, and is not a
+HOLD under section 13. This contract needs no change in Radiant and no pin
+bump\
 **Build entry commit:** for unit 1, the activation commit on
 `feat/60-radiant-harness-adapters` where `ACTIVE.md` starts pointing to
 TC-0006.1 (the deviation of the lifecycle line), its SHA recorded in the
@@ -429,7 +435,7 @@ Schedule: unit 1 Build on 2026-12-08, merged in #78 on 2026-12-08.
 Probes Q3 and Q4 run after that merge and before unit 2 is activated. Unit
 2 dates count from its activation date in the lifecycle line: its Build
 within two days of activation, and its critique, CI and smoke within three
-days, the same appetite revision 5 gave it (2026-12-09 to 2026-12-11).
+days, the same two- and three-day appetite revision 5 gave it.
 Any probe that fails stops unit 2 (section 13).
 
 ## 5. Required outputs
