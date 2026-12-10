@@ -604,7 +604,9 @@ DEMERZEL_SMOKE_HARNESSES=agy DEMERZEL_SMOKE_COUNT=1 DEMERZEL_RADIANT_ROOT=<radia
 | Run | Role | Result |
 | --- | --- | --- |
 | 1, `2612101439` | `radiant-dev` (`write`) | Exit 0. The short task was delivered (5493 ms) and returned `ok`. The prepared-file task read its own worktree's `prepared/marker.txt` (`read_prepared_file: true`). The long task opened as a tab of the project workspace, and `close` of the working task was refused with `task-working`. Every final `close` exited 0. |
-| 2, `2612101440` | `radiant-grill` (`read`) | Exit 0. The launch is correct: delivered (5338 ms), `access: read`, `mode: plan`. No return: agy wrote its plan as an artifact and went `idle` awaiting plan approval, `wait` treated `idle` as finished (0/1 returns, and no return for the prepared-file task), and the smoke closed the tasks. Issue #100. |
+| 2, `2612101440` | `radiant-grill` (`read`) | Exit 0. The launch is correct: delivered (5338 ms), `access: read`, `mode: plan`. No return: agy wrote its plan as an artifact and ended its turn asking, in the conversation, for a reply that approves the plan; `wait` treated that as finished (0/1 returns, and no return for the prepared-file task), and the smoke closed the tasks within about 40 seconds. Issue #100. |
+| 3 and 4, `2612101554` and `2612101555` | `radiant-grill` (`read`) | Same as run 2. Pane captures every 3 seconds showed the agy tab ending its turn (herdr status `done`) with "Please reply to approve the plan ... so I can proceed", and no dialog. The smoke closed the tasks before the owner could reply. |
+| 5, manual | `radiant-grill` (`read`) | See below: completed end to end with one owner reply. |
 
 Readback of the run 1 record for the short task: `cli: agy`, `access: write`,
 `mode: null`, `autoApprove: true`; `tabEnv` holds `HOME` equal to the
@@ -619,13 +621,25 @@ The owner's guard log shows the first tool calls of both runs checked by
 the guard, all with `bypass: false`: run 1 read and wrote files; run 2 read
 files, ran `ls -la .radiant/` and wrote two plan artifacts.
 
-Human interventions: none. The owner was present and approved nothing in
-either run, and no sandbox-escape request was made.
+Run 5, manual read role. Since the smoke script closes its tasks as soon
+as the agents stop, the orchestrator dispatched one `radiant-grill` task
+(`MAN-grill1`, pointer `docs/smoke-short.md`) through the core `dispatch`
+on its own isolated `dz-manual-*` herdr server, with the same
+`herdr.launch.agy`, and left it open. agy (`--mode plan`,
+`gemini-4-hydrogen-low`) wrote its plan and asked for approval in the
+conversation. The owner replied `Approve, proceed.` in the tab; agy wrote
+`.radiant/reports/MAN-grill1.md`, ran `git status --short` to check, and
+ended. Then, through the CLI from the throwaway repository:
+`demerzel wait MAN-grill1` gave agent `idle`, report `present`;
+`demerzel collect` returned `ok`; `demerzel close` gave `closed`. The
+guard log shows six calls, all `bypass: false`, the only command being
+the `git status` check. No write approval was asked, unlike probe Q3b.
 
-Outcome: the `write` role meets section 11 end to end. The `read` role
-meets it up to delivery: plan mode is applied and the guard checks its
-calls, but the return was not reached, because an agy plan-mode agent that
-awaits plan approval looks `idle` to `wait`. That is recorded as a known
-limit of this unit and tracked in #100 (related to #95). Probe Q3b remains
-the evidence that the read role writes its return after a plan approval
-and one write approval.
+Human interventions: none in runs 1 to 4, and no sandbox-escape request in
+any run. Run 5: one reply in the conversation to approve the plan.
+
+Outcome: both roles meet section 11 end to end. The `write` role needs no
+human. The `read` role needs one reply that approves the plan; until that
+reply, agy ends its turn and `wait` returns with no report, so the owner
+has to look at the tab, reply and wait again. That is recorded as a known
+limit of this unit and tracked in #100 (related to #95).
