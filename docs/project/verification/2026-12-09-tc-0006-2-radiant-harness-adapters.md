@@ -583,3 +583,49 @@ The exact frozen-path comparison shows only the previously merged revision
 
 Acceptance remains `HOLD` for the owner-present agy smoke and orchestrator
 acceptance.
+
+## Smoke - 2026-12-10
+
+Run by the orchestrator with the owner present, per section 11, on the PR
+#97 head `bb52631` (contract revision 10), each run on its own `dz-smoke-*`
+herdr server. Versions: agy 1.5.27, herdr 0.9.5. Model: `gemini-4-hydrogen-low`,
+the light model of the `agy` adapter at the pin `18e9b25`. The
+`/tmp/tecbot-agy/shim` shim was checked to exist first, and both runs had
+`LC_ALL=C`. `DEMERZEL_SMOKE_CONFIG` held the owner's `herdr.launch.agy`
+(`guard_dir` the owner's guard directory, `auto_approve_allowlist: true`,
+`path_prepend: ["/tmp/tecbot-agy/shim"]`, `env: {"LC_ALL": "C"}`, the
+throwaway repository as the only trusted workspace), since the owner's
+`config.json` does not carry the C3 block yet.
+
+```text
+DEMERZEL_SMOKE_HARNESSES=agy DEMERZEL_SMOKE_COUNT=1 DEMERZEL_RADIANT_ROOT=<radiant> DEMERZEL_SMOKE_CONFIG=<config.json> DEMERZEL_SMOKE_REPO=<throwaway repository> bun run smoke:herdr
+```
+
+| Run | Role | Result |
+| --- | --- | --- |
+| 1, `2612101439` | `radiant-dev` (`write`) | Exit 0. The short task was delivered (5493 ms) and returned `ok`. The prepared-file task read its own worktree's `prepared/marker.txt` (`read_prepared_file: true`). The long task opened as a tab of the project workspace, and `close` of the working task was refused with `task-working`. Every final `close` exited 0. |
+| 2, `2612101440` | `radiant-grill` (`read`) | Exit 0. The launch is correct: delivered (5338 ms), `access: read`, `mode: plan`. No return: agy wrote its plan as an artifact and went `idle` awaiting plan approval, `wait` treated `idle` as finished (0/1 returns, and no return for the prepared-file task), and the smoke closed the tasks. Issue #100. |
+
+Readback of the run 1 record for the short task: `cli: agy`, `access: write`,
+`mode: null`, `autoApprove: true`; `tabEnv` holds `HOME` equal to the
+recorded home, `LC_ALL=C`, `PATH` with the shim first,
+`TECBOT_AGY_AUTO_APPROVE=1` and the other four guard variables empty;
+`settingsSha256` equals the SHA-256 of `settingsFile`, and `hooksSha256` is
+present. The `PATH` after the shim is the smoke process's own, including
+the `node_modules/.bin` entries that `bun run` adds. That is an artifact of
+how the smoke is started, not of Demerzel.
+
+The owner's guard log shows the first tool calls of both runs checked by
+the guard, all with `bypass: false`: run 1 read and wrote files; run 2 read
+files, ran `ls -la .radiant/` and wrote two plan artifacts.
+
+Human interventions: none. The owner was present and approved nothing in
+either run, and no sandbox-escape request was made.
+
+Outcome: the `write` role meets section 11 end to end. The `read` role
+meets it up to delivery: plan mode is applied and the guard checks its
+calls, but the return was not reached, because an agy plan-mode agent that
+awaits plan approval looks `idle` to `wait`. That is recorded as a known
+limit of this unit and tracked in #100 (related to #95). Probe Q3b remains
+the evidence that the read role writes its return after a plan approval
+and one write approval.
