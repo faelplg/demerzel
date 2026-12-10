@@ -31,12 +31,14 @@ Comandos, da raiz:
   `bun`, sem `python3`.
 - `bun run typecheck` e `bun test`: a checagem de tipos e todos os testes com
   o `PATH` normal. Os testes do backend herdr usam um `herdr` falso no `PATH`.
-- `bun run scenario:herdr`: o cenário contra o herdr real, num servidor
-  isolado que o próprio script sobe e para, sem harness de modelo. Fora do
-  `check`.
-- `DEMERZEL_SMOKE_REPO=<repositório descartável> bun run smoke:herdr`: o smoke
-  com Claude Code e Codex reais, rodado pelo orquestrador com o owner
-  presente. Gasta modelo. Fora do `check`.
+- `DEMERZEL_RADIANT_ROOT=<Radiant checkout at the pin> bun run scenario:herdr`:
+  the scenario against the real herdr, on an isolated server the script
+  starts and stops, with no model harness. Outside `check`.
+- `DEMERZEL_SMOKE_REPO=<throwaway repository> DEMERZEL_RADIANT_ROOT=<Radiant checkout at the pin> bun run smoke:herdr`:
+  the smoke with real harnesses, run by the orchestrator with the owner
+  present. It spends model usage. Outside `check`. `README.md` lists its
+  optional variables, including `DEMERZEL_SMOKE_HARNESSES` and the
+  `DEMERZEL_SMOKE_CONFIG` file an agy run needs.
 - `./src/cli.ts <command>`: run `demerzel` without installing it; `--version`, `dispatch`, `resume`, `status`, `units`, `wait`, `collect`, `close` and `doctor`.
 
 Cada teste nomeia o comportamento que protege e a regressão que o faria
