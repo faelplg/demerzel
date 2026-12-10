@@ -90,6 +90,10 @@ describe("a dispatched unit (I3, I8, I11, readback)", () => {
     expect(t.harness).toBe("codex");
     expect(t.effort.requested).toBe("high");
     expect(t.provenance["rule"]).toBe("codex-build");
+    // radiant-dev defaults to standard, and the pin's Codex standard model is
+    // gpt-6.2-sol (#96). Fails if the pin moves back to a Radiant commit that
+    // maps Codex standard to an older model.
+    expect(t.model).toBe("gpt-6.2-sol");
   });
 
   // Protects: Spec 3, item 3, revision 0.12: the base is resolved once.
@@ -173,6 +177,9 @@ describe("a dispatched unit (I3, I8, I11, readback)", () => {
     // The rule's deep candidate is above the unit's standard floor.
     const models = JSON.parse(readFileSync(join(root, "adapters", "codex", "capabilities.json"), "utf8"));
     expect(t.model).toBe(models.deep);
+    // The pin's Codex deep model (#96). Fails if the pin moves back to a
+    // Radiant commit that maps Codex deep to an older model.
+    expect(t.model).toBe("gpt-6.2-sol");
   });
 });
 

@@ -1,8 +1,8 @@
 # Plan: Demerzel
 
-Plan revision: 0.21, 2026-12-10
-Spec: [revision 0.24](SPEC.md)
-Referência Radiant: 18e9b251e2d2816dc35bba8f317d90c26f2b413f
+Plan revision: 0.22, 2026-12-10
+Spec: [revision 0.25](SPEC.md)
+Referência Radiant: 87bb5b3df55c25bcd74590c080c5e396304e7850
 
 O comportamento está na Spec; este Plan só ordena os incrementos e diz que
 evidência fecha cada um. Ele olha para frente: um incremento terminado vira
@@ -49,6 +49,8 @@ Revision 0.20 moves the owner's `herdr.launch.agy` prerequisite of
 increment 15 to before the unit 2 smoke, per TC-0006 revision 8.
 
 Revision 0.21 closes increment 15.
+
+Revision 0.22 accompanies Spec 0.25 and the Radiant pin 87bb5b3 (`87bb5b3df55c25bcd74590c080c5e396304e7850`), by Rafael's explicit decision on 2026-12-10, together with AIKM and quota-pill ([faelplg/demerzel#96](https://github.com/faelplg/demerzel/issues/96)): Codex `deep` and `standard` run on `gpt-6.2-sol`, and the Codex efforts drop `minimal` and add `max`.
 
 ## Feito
 
