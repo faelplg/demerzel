@@ -90,6 +90,10 @@ describe("a dispatched unit (I3, I8, I11, readback)", () => {
     expect(t.harness).toBe("codex");
     expect(t.effort.requested).toBe("high");
     expect(t.provenance["rule"]).toBe("codex-build");
+    // radiant-dev defaults to standard, and the pin's Codex standard model is
+    // gpt-6.2-sol (#96). Fails if the pin moves back to a Radiant commit that
+    // maps Codex standard to an older model.
+    expect(t.model).toBe("gpt-6.2-sol");
   });
 
   // Protects: Spec 3, item 3, revision 0.12: the base is resolved once.
