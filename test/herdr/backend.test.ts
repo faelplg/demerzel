@@ -372,7 +372,7 @@ describe("prepare (H4)", () => {
   // flag (finding Q4). Fails if a checked level is dropped from the table.
   test.each([
     ...["low", "medium", "high", "xhigh", "max"].map((e) => ["claude-code", e, ["--effort", e]] as const),
-    ...["minimal", "low", "medium", "high", "xhigh"].map((e) => ["codex", e, ["-c", `model_reasoning_effort=${e}`]] as const),
+    ...["low", "medium", "high", "xhigh", "max"].map((e) => ["codex", e, ["-c", `model_reasoning_effort=${e}`]] as const),
   ])("%s %s is applied", async (harness, effort, flags) => {
     const be = herdr();
     const p = plan({ harness, effort, agentName: "dz-h000000000000001", branch: `radiant/e-${harness}-${effort}`, worktreePath: join(sb.root, "wt", `e-${harness}-${effort}`) });
@@ -393,7 +393,10 @@ describe("prepare (H4)", () => {
   test("effort levels", () => {
     const be = herdr();
     expect(be.prepare(plan({ effort: "xhigh" })).effort).toEqual({ applied: "xhigh", omittedReason: null });
-    expect(be.prepare(plan({ effort: "max" })).effort.applied).toBeNull();
+    // Radiant 87bb5b3 (#96): Codex lists max and no longer lists minimal,
+    // which every mapped Codex model refuses.
+    expect(be.prepare(plan({ effort: "max" })).effort.applied).toBe("max");
+    expect(be.prepare(plan({ effort: "minimal" })).effort.omittedReason).toContain("is not in the adapter efforts");
     expect(be.prepare(plan({ harness: "claude-code", effort: "max" })).effort.applied).toBe("max");
     expect(be.prepare(plan({ harness: "claude-code", effort: "minimal" })).effort.omittedReason).toContain("is not in the adapter efforts");
     expect(be.prepare(plan({ effort: null })).effort).toEqual({ applied: null, omittedReason: null });

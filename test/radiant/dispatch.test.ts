@@ -173,6 +173,9 @@ describe("a dispatched unit (I3, I8, I11, readback)", () => {
     // The rule's deep candidate is above the unit's standard floor.
     const models = JSON.parse(readFileSync(join(root, "adapters", "codex", "capabilities.json"), "utf8"));
     expect(t.model).toBe(models.deep);
+    // The pin's Codex deep model (#96). Fails if the pin moves back to a
+    // Radiant commit that maps Codex deep to an older model.
+    expect(t.model).toBe("gpt-6.2-sol");
   });
 });
 

@@ -1,8 +1,8 @@
 # Spec: Demerzel
 
-Spec revision: 0.24, 2026-12-08
+Spec revision: 0.25, 2026-12-10
 Frame: [revisão 0.4](FRAME.md)
-Referência Radiant: 18e9b251e2d2816dc35bba8f317d90c26f2b413f
+Referência Radiant: 87bb5b3df55c25bcd74590c080c5e396304e7850
 
 Esta Spec define o comportamento observável do primeiro incremento: o núcleo
 de despacho, a integração Radiant e os comandos `dispatch`, `resume`,
@@ -1667,3 +1667,16 @@ For example, calling the CLI without a command prints
 `Usage:`. A malformed configuration reports `<path> is not valid JSON` and
 `Fix the Demerzel configuration and run again.` A pin gate refusal starts
 with `the Radiant pin gate failed:` followed by the validator's `HOLD:` line.
+
+### Revision 0.25
+
+2026-12-10, [faelplg/demerzel#96](https://github.com/faelplg/demerzel/issues/96),
+by Rafael's explicit decision:
+
+| Question | Decision |
+| --- | --- |
+| Current Radiant reference | Move from `18e9b251e2d2816dc35bba8f317d90c26f2b413f` to `87bb5b3df55c25bcd74590c080c5e396304e7850`, together with AIKM and quota-pill, which share the machine's Radiant checkout |
+| Codex model at the pin | `deep` and `standard` move from `gpt-6.1-sol` to `gpt-6.2-sol` ([faelplg/radiant#102](https://github.com/faelplg/radiant/pull/102)); `light` does not change. Routing still reads the models from the adapter at the pin |
+| Codex efforts at the pin | `low`, `medium`, `high`, `xhigh` and `max` ([faelplg/radiant#103](https://github.com/faelplg/radiant/pull/103)). `minimal` leaves the list because Codex CLI 0.175.0 refuses it for every mapped model, and `max` enters it. A schema 2 routing rule asking Codex for `minimal` is refused by the Radiant routing gate. The herdr backend reads the efforts from the adapter since TC-0006, so a `minimal` that still reaches it launches without an effort and records the omission, and `max` gets `-c model_reasoning_effort=max` |
+| Revision comparison | Only `adapters/codex/capabilities.json`, `adapters/codex/provides.json` and a Radiant test changed. No Constitution, capability requirement, validator code or routing schema changes |
+| Execution history | Historical contracts, verification reports and earlier revision entries retain their applied commits |
