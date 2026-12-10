@@ -101,9 +101,9 @@ merge commit. Unit 1 `done` on 2026-12-09, after the fix of #89 merged in
 #91 (`99b272e`) with a cross-vendor critique and green CI. Unit 2, and the
 contract, `done` on 2026-12-10, after #97 merged (`d7401ae`) with green CI,
 the agy smoke for a `write` and a `read` role, and a cross-vendor critique
-of the Build at `8cd29da`, which with unit 1's, recorded in its report, makes the two
-independent critiques sections 11 and 16 require, one per unit. The four
-fix rounds after it were reviewed by the orchestrator and Copilot; #101 adds
+of the Build at `8cd29da`. That critique and unit 1's, recorded in its
+report, satisfy sections 11 and 16, which require one independent critique
+per unit. The four fix rounds after it were reviewed by the orchestrator and Copilot; #101 adds
 an independent critique of them on `main`, beyond what the contract
 requires. The owner accepted the read role's plan approval reply as
 a known limit, tracked in #100\
