@@ -127,8 +127,9 @@ try {
   if (typeof workspace !== "string" || typeof humanTab !== "string") throw new Error("workspace setup did not confirm IDs");
   const prepared = (r: TaskRecord) => {
     const events = r.history.map((h) => h.event);
+    const prepared = events.indexOf("prepared");
     const firstSession = r.history.findIndex((h) => h.event === "created" && h.detail?.["kind"] === "tab");
-    return existsSync(join(r.worktree, "prepared", "scenario.json")) && r.project_preparation?.outcome === "succeeded" && events.indexOf("prepared") !== -1 && events.indexOf("prepared") < firstSession;
+    return existsSync(join(r.worktree, "prepared", "scenario.json")) && r.project_preparation?.outcome === "succeeded" && prepared >= 0 && firstSession >= 0 && prepared < firstSession;
   };
   const records: TaskRecord[] = [];
   for (const [i, harness] of ["codex", "claude-code"].entries()) {

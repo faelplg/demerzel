@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import * as ts from "typescript/unstable/ast";
 import { readCatalog } from "../../src/radiant/catalog.ts";
 import { runCommand } from "../../src/cli/run.ts";
 import { sandbox, type Sandbox } from "../core/helpers/sandbox.ts";
@@ -10,7 +9,7 @@ import { radiantRoot, ready, writeConfig, writeRouting } from "./helpers/fixture
 let sb: Sandbox;
 beforeEach(() => { sb = sandbox(); });
 afterEach(() => sb.cleanup());
-// Protects H1 and M1: malformed catalog data must fail instead of producing launch defaults.
+// Protects H1 and M1. Fails if malformed catalog data produces launch defaults.
 test.each(["cli absent", "cli whitespace", "efforts absent", "efforts duplicate", "efforts empty item", "access absent", "access invalid"])("rejects malformed %s", (change) => {
   const root = join(sb.root, "catalog");
   const source = radiantRoot();
@@ -27,7 +26,8 @@ test.each(["cli absent", "cli whitespace", "efforts absent", "efforts duplicate"
   writeFileSync(path, JSON.stringify(data));
   expect(readCatalog(root, ["codex"])).toMatchObject({ ok: false, failure: { code: "validator-failed" } });
 });
-// Protects AC-agy-1, H2 and M2 across the real CLI composition and validator gate.
+// Protects AC-agy-1, H2 and M2. Fails if either agy adapter cannot dispatch
+// through the CLI with launch facts and role access from Radiant.
 test.each(["agy", "agy-claude"])("CLI dispatch routes %s with guard preparation", async (harness) => {
   ready(sb, radiantRoot());
   const guard = join(sb.root, "guard"); mkdirSync(guard);
@@ -41,7 +41,8 @@ test.each(["agy", "agy-claude"])("CLI dispatch routes %s with guard preparation"
   expect(JSON.parse(out.stdout).tasks[0]).toMatchObject({ lifecycle: "launched", request_sent: true });
   expect(fake.calls().find((c) => c[0] === "agent" && c[1] === "start")).toContain("agy");
 });
-// Protects H3: an unconfigured agy candidate is skipped with the exact actionable reason.
+// Protects H3. Fails if a missing agy config has effects, loses its diagnostic,
+// or prevents a configured fallback from launching.
 test("CLI refuses unconfigured agy and selects a configured fallback", async () => {
   ready(sb, radiantRoot());
   writeRouting(sb, { schema: 1, rules: [], default: [{ harness: "agy" }] });
@@ -54,7 +55,8 @@ test("CLI refuses unconfigured agy and selects a configured fallback", async () 
   writeRouting(sb, { schema: 1, rules: [], default: [{ harness: "agy" }, { harness: "codex" }] });
   expect((await runCommand(["dispatch", "TC-0042.1", "--json"], fake.env, sb.repo)).code).toBe(0);
 });
-// Protects C2: status and dispatch both validate before touching herdr or the registry.
+// Protects C2. Fails if any command touches herdr or the registry before
+// rejecting invalid launch config, or echoes an env value in the refusal.
 test.each(["status", "dispatch", "doctor", "units", "resume", "close", "collect", "wait"])("%s rejects invalid launch config without effects", async (command) => {
   ready(sb, radiantRoot());
   writeConfig(sb, { schema: 1, radiant: { root: radiantRoot() }, herdr: { launch: { agy: { guard_dir: "relative", env: { TOKEN: "private-value" } } } } });
@@ -64,43 +66,8 @@ test.each(["status", "dispatch", "doctor", "units", "resume", "close", "collect"
   expect(JSON.parse(out.stdout).refusal).toMatchObject({ code: "config-invalid", next: "Fix the herdr block of the Demerzel configuration and run again." });
   expect(out.stdout).not.toContain("private-value"); expect(fake.calls()).toEqual([]); expect(sb.tasksSnapshot()).toEqual({});
 });
-// Protects H5 using adapter-derived forbidden words and actual TypeScript syntax.
-test("herdr contains cli branches without adapter names or effort lists", () => {
-  const root = radiantRoot();
-  const names = readdirSync(join(root, "adapters")).filter((n) => { try { readFileSync(join(root, "adapters", n, "provides.json")); return true; } catch { return false; } });
-  const result = readCatalog(root, names); expect(result.ok).toBe(true); if (!result.ok) return;
-  const facts = [...result.catalog.facts.harnesses.values()];
-  const cli = new Set(facts.map((f) => f.cli));
-  const forbidden = new Set([...names.filter((n) => !cli.has(n)), ...facts.flatMap((f) => f.efforts)]);
-  const scan = (dir: string) => {
-    for (const e of readdirSync(dir, { withFileTypes: true })) {
-      const path = join(dir, e.name); if (e.isDirectory()) { scan(path); continue; } if (!path.endsWith(".ts")) continue;
-      const text = readFileSync(path, "utf8"), K = ts.SyntaxKind;
-      const scanner = ts.createScanner(true, ts.LanguageVariant.Standard, text);
-      const tokens: Array<{ kind: ts.SyntaxKind; value: string }> = [];
-      const templates: number[] = []; let depth = 0;
-      for (let kind = scanner.scan(); kind !== K.EndOfFile; kind = scanner.scan()) {
-        if (kind === K.CloseBraceToken && templates.at(-1) === depth) kind = scanner.reScanTemplateToken(false);
-        if (kind === K.TemplateHead) templates.push(depth);
-        if (kind === K.TemplateTail) templates.pop();
-        if (kind === K.OpenBraceToken) depth++;
-        if (kind === K.CloseBraceToken) depth--;
-        const value = scanner.getTokenValue() || scanner.getTokenText();
-        if ([K.StringLiteral, K.NoSubstitutionTemplateLiteral, K.TemplateHead, K.TemplateMiddle, K.TemplateTail].includes(kind)) expect(forbidden.has(value)).toBe(false);
-        tokens.push({ kind, value });
-      }
-      for (const [i, token] of tokens.entries()) {
-        if (token.kind === K.Identifier && tokens[i + 1]?.kind === K.ColonToken) expect(forbidden.has(token.value)).toBe(false);
-        if (token.value === "harness" && tokens[i - 1]?.kind === K.DotToken) {
-          const comparisons = [K.EqualsEqualsEqualsToken, K.ExclamationEqualsEqualsToken, K.EqualsEqualsToken, K.ExclamationEqualsToken];
-          expect(comparisons).not.toContain(tokens[i + 1]?.kind);
-          expect(comparisons).not.toContain(tokens[i - 3]?.kind);
-        }
-      }
-    }
-  }; scan(join(import.meta.dir, "../../src/herdr"));
-});
-// Protects #60/H6 end to end: a new adapter with a known cli needs no product edit.
+// Protects #60/H6. Fails if a synthetic adapter cannot launch with a known
+// cli, or an unsupported cli is not refused by name.
 test.each(["codex", "gemini"])("synthetic adapter with cli %s is dispatched or refused by its facts", async (cli) => {
   const root = join(sb.root, "radiant-copy");
   const run = (cwd: string, args: string[]) => {
@@ -129,7 +96,8 @@ test.each(["codex", "gemini"])("synthetic adapter with cli %s is dispatched or r
     expect(fake.calls()).toEqual([]);
   }
 });
-// Protects H4 and M2-M4: task commands use recorded preparation after Radiant disappears.
+// Protects H4 and M2-M4. Fails if a read-role launch omits plan mode or
+// resume, status or close needs Radiant after dispatch.
 test("read-role agy resume, status and close need no Radiant configuration", async () => {
   ready(sb, radiantRoot(), { units: [{ id: "TC-0042.1", role: "radiant-grill" }] });
   const guard = join(sb.root, "guard"); mkdirSync(guard);

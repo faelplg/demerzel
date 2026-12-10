@@ -219,7 +219,7 @@ In the table, `A` is `bun test --timeout 20000 test/herdr/adapter-launch.test.ts
 | cli omitted | `A preparation follows` | 1 | preparation follows adapter efforts and keeps cli-specific launch data |
 | settings flag dropped | `R` | 1 | AC-agy-2 launches agy with settings and guard before the tab |
 | model flag dropped | `R` | 1 | AC-agy-2 launches agy with settings and guard before the tab |
-| agy effort flag added | `R` | 1 | AC-agy-2 launches agy with settings and guard before the tab |
+| unconditional agy effort flag added with null requested effort | `R` | 1 | AC-agy-2 launches agy with settings and guard before the tab |
 | PATH prepend omitted | `A records guard preparation` | 1 | records guard preparation and pins tab environment, auto=%s |
 | configured env omitted | `A records guard preparation` | 1 | records guard preparation and pins tab environment, auto=%s |
 | cli derived from harness | `A preparation follows` | 1 | preparation follows adapter efforts and keeps cli-specific launch data |
@@ -282,3 +282,116 @@ Keep the existing contract follow-ups with their owning systems: pin Cwd in the
 user's guard, consider the owner's scripts as thin wrappers over the shared
 preparation module, and address routing vendor independence separately. No new
 issue or external message was created from this network-denied Build.
+
+## Independent critique - 2026-12-09
+
+The independent `radiant-verifier` reviewed PR #97 at `8cd29da`. The reviewer
+ran on agy 1.5.27 with `gemini-4-neon-high`. Routing fell back from
+`agy-claude` after agy's Claude quota was exhausted. Gemini was from a
+different vendor than both the Build and contract author. The verdict was
+`PASS-WITH-CHANGES`. The two Copilot findings are incorporated in owner-approved
+contract revision 9.
+
+| Finding | Fix round disposition |
+| --- | --- |
+| Copilot on `src/core/commands/dispatch.ts:250`. Duplicate preparation keys let launch continue and shared preparation data could overwrite the first value. | Core clones the initial data and throws on a repeated key before merging or writing. Dispatch reports the refusal through `launch_error` as `source: "core"`. The real backend with fake herdr verifies the stop and checks the in-memory and persisted data. Spec 2.5 records the rule. |
+| Copilot on `src/herdr/backend.ts:251`. agy tab env could replace the HOME used by settings and the guard. | Reserve `HOME` in config validation and document it in Spec 2.4 and the README. |
+| Minor 1. Ordering assertions accepted a missing first event. | Require both events in the guard trace, fake herdr call log, launch-check tests, isolated scenario and smoke readback before comparing their order. |
+| Minor 2. H5 missed bare or quoted adapter keys and comparisons with the literal on the left. | Use the existing TypeScript AST traversal in `source-contract.test.ts`. Check object keys against all adapter names and efforts and examine both operands of equality and inequality. The optional `agy?:` type member is permitted. |
+| Minor 3. Missing Radiant root caused a `TypeError` in `agy.test.ts`. | Emit the missing-root setup diagnostic and keep the test compatible with the `5318475` red proof. |
+| Minor 4. Smoke config without `herdr` caused a `TypeError`. | Default the missing block to `null`. Verify the config read in isolation. |
+| Minor 5. Missing assertions for resume diagnostics, config validation and read-role argv. | Assert file paths in `backend_error`, including missing and invalid settings files. Expand the config matrix, compare agy's full read-role argv and launch Claude and Codex with an actual read role through fake herdr. Add explicit regression comments. |
+| Nit 1. `herdr.launch` diagnostics inserted an extra space and misstated the trusted-workspace path rule. | Check the full messages for the top-level object and both path lists. |
+| Nit 2. UC-DMZ-01 placed the guard check before digest persistence. | Model guard install, Core callback and registry write, guard check, then tab creation. Regenerate the derived text. |
+| Nit 3. The mutation table omitted the late callback case and overstated the original effort flag mutation. | Add the late callback evidence below and clarify that the original argv mutation used null requested effort. Record a separate proof for incorrectly applying a non-null effort. |
+
+## Fix round 1
+
+Codex ran the Build with `gpt-6.2-sol` (round assignment). The baseline
+was `8cd29dad129db79edf462bfc65199b9793e4d1f1` and the contract was revision 9
+from `docs/97-amend-tc-0006-rev9`. Round usage counters were unavailable.
+
+### Red and green evidence
+
+`A` below is `bun test test/herdr/adapter-launch.test.ts -t <filter>`,
+`G` is `bun test test/herdr/agy.test.ts`, and `H` is
+`bun test test/radiant/source-contract.test.ts -t 'herdr contains cli branches'`.
+Tests used the clean Radiant checkout at the project pin, except for the
+explicit missing-root check. The full updated adapter-launch and agy tests
+on an archive of `8cd29da` exited 1 with 50 passes and four failures. The
+four baseline failures follow below. Coverage additions for already
+implemented behavior passed on the clean baseline and used fault injection
+to prove the new assertions fail.
+
+The ordering audit covers the herdr tests and runners plus the Core launch
+interface check. The older Core lock and project-preparation assertions are
+outside the contract's output 4 test scope.
+
+| Change | Red evidence | Green evidence |
+| --- | --- | --- |
+| Output 4 | `A 'onPreparation stops'` exited 1 on `8cd29da`. Fake herdr received `tab create` (expected false, received true). | Exit 0. No tab creation, Core classification, original hash in memory and on disk, no added key from the rejected patch and no leaked backend-local array change. |
+| C1 | `A 'invalid launch.*HOME'` exited 1 on `8cd29da`. Config accepted the override. | Exit 0. Diagnostic names the reserved key. |
+| Ordering | With the preparation trace suppressed or the tab call hidden from the test log, the updated tests exited 1 at the presence assertion (received `-1`). The old `-1 < n` predicate accepted the missing first event. A smoke history probe with only a tab event exited 1 on the old expression (expected false, received true). | Both expected events and their order pass on the restored launch and resume tests. The smoke predicate probe exits 0 and the isolated scenario passes. |
+| H5 | On archived `8cd29da` with the new test, all six planted cases exited 1. Cases were bare `codex`, bare and quoted `agy`, bare and quoted `high`, and `"codex" === value.plan.harness`. The old scanner passed on the adapter keys and comparison. A token-filter-only edit also missed appended code, so the final test uses a full parse. | `H` exits 0 on clean source. The mutation diagnostics identify the file, line and forbidden key or comparison. The bare effort probe also covers a nested source file. |
+| Missing Radiant root | `env -u DEMERZEL_RADIANT_ROOT bun test test/herdr/agy.test.ts` exited 1 on the baseline with a path `TypeError`. | The same command exits 1 with `Set DEMERZEL_RADIANT_ROOT to the clean pinned Radiant checkout.` and no `TypeError`. With the pin, both tests pass. On a `5318475` archive with the updated test and fake-herdr helpers, both fail at `expect(r.outcome.kind).toBe("ready")` (received `"failed"`), exit 1. |
+| Missing smoke herdr block | A Bun probe evaluated only the script's config-loading lines against `{"schema":1}`. It exited 1 in `Object.keys(block)` on the baseline. | Same probe exits 0 and returns `{ session: null }`. The smoke runner was never started. |
+| Resume, config and read roles | Fault injection produced the expected missing diagnostic, invalid settings acceptance, invalid config acceptance, key quoting and argv assertion failures below. | All updated resume, config and argv cases pass. A changed settings file uses an invalid JSON shape and must be named in `backend_error`, per K4. |
+| Config diagnostic nits | `A 'describes the rule'` exited 1 on `8cd29da`. The top-level message read `herdr.launch :` and the trusted-workspace message included the colon rule. The path-prepend case already passed. | All three exact diagnostic assertions pass. |
+| UC-DMZ-01 order | A model probe exited 1 on the original flow because the check and install shared one step before persistence. | Probe exits 0 for install < persist < check < tab. The regenerated flow adds two typed steps, including the Core callback. |
+
+### Mutations
+
+Each mutation was undone and the original bytes compared after restoration.
+The working copy was based on `8cd29da`. H5 and the synthetic non-null effort
+mutations used a temporary archive of that revision. The main fixes were
+also tested against the actual baseline before implementation.
+
+| Mutation or fixture | Test / filter | Exit | Key evidence |
+| --- | --- | --- | --- |
+| Duplicate branch returns after recording the refusal | `A 'onPreparation stops'` | 1 | `tab create` observed |
+| Initial preparation aliases the backend object | `A 'onPreparation stops'` | 1 | `"backend-local value"` replaces the first in-memory hash |
+| Drop `HOME` from reserved env names | `A 'invalid launch.*HOME'` | 1 | Invalid config was accepted |
+| Suppress the preparation trace | `A 'records guard preparation'` | 1 | Preparation index received `-1` |
+| Hide the tab call from the ordering fixture | `G -t AC-agy-2` | 1 | Tab index received `-1` |
+| Plant forbidden adapter and effort keys or a left-literal comparison | `H`, six mutations | 1 each | Reports the offending key or harness comparison |
+| Replace resume's file diagnostic with a generic failure | `A 'resume with (hooks\|settings)'` | 1 | Diagnostic omits the recorded file path |
+| Skip settings validation | `A 'resume with settings'` | 1 | Both damaged settings cases resumed with exit 0 |
+| Allow cleared guard env names, non-array or relative paths, or control characters | Config matrix with the corresponding filters | 1 each | Invalid config was accepted |
+| Remove `JSON.stringify` from an unknown launch-key diagnostic | `A 'invalid launch.*(other\|bad)'` | 1 | Quoted and escaped key text missing |
+| Append an extra read-mode argument | `G -t AC-agy-4` | 1 | Full argv contains an extra argument |
+| Remove only agy plan mode | `G` | 1 | AC-agy-2 passes. AC-agy-4 fails at the full argv assertion with the mode pair missing. |
+| Add mode for read-role Claude and Codex | `A 'launches a read role without mode'` | 1 | Both argv checks see `--mode` |
+| Move `onPreparation` after `tab create` | `A 'records guard preparation'` | 1 | Both tab-time readbacks lack the persisted `hooksSha256` |
+| Apply a synthetic agy adapter's non-null effort | `A 'preparation follows'` | 1 | Preparation applies `custom` instead of recording `cli agy takes no effort flag`. Restored result exits 0. |
+
+For the restored main fix files, SHA-256 was
+`3c902e72ae146fb79086b48dae9f93a17d99573d34c58398a579c68d1297bb44`
+for `src/core/commands/dispatch.ts` and
+`806449a1cb7b534a40b19b55bc98257a5f1f69758ebc4482df85aafac3c21753`
+for `src/herdr/config.ts`. The callback timing and effort proofs restored
+`src/herdr/backend.ts` to
+`371f8c819ed7a86792de1eaf8384752ed8171c5a73af8c5d161a0213cc5d881a`.
+
+### Final verification
+
+| Command | Exit | Key result |
+| --- | --- | --- |
+| `DEMERZEL_RADIANT_ROOT=/Users/fael/workspaces/github/faelplg/radiant bun run check` | 0 | `tsc --noEmit`, 246 core tests with git and Bun only, and 537 herdr/CLI/Radiant tests. Zero failures. |
+| `DEMERZEL_RADIANT_ROOT=/Users/fael/workspaces/github/faelplg/radiant bun run scenario:herdr` | 1, then 0 | The sandbox could not start the isolated server. The authorized local socket retry used herdr 0.9.5 and passed 33/33 with `ownerSessionsTouched: false` and `sessionDirRemoved: true`. The shim refused all agent starts. |
+| `git diff --check 4970434` | 0 | No whitespace errors |
+| Contract section 11 frozen-path `git diff --exit-code 4970434 -- ...` | 0 | Empty diff |
+| Contract section 11 harness/effort `grep -rnE` in `src/herdr/` | 1 | No matches |
+| Contract section 11 private-path `grep -rnE` in `src/` and `test/herdr/fixtures/agy/` | 1 | No matches |
+| `bun .github/scripts/architecture-drift.ts 4970434 HEAD` | 0 | `PASS: no mapped-source drift (unmapped change or architecture updated).` This invocation compares committed revisions. |
+| `npx --yes likec4@1.61.1 validate docs/architecture` | 0 with cached CLI | `Valid (2 files)`. Standard npm resolution could not reach the registry. The existing local resolver invoked the installed LikeC4 1.61.1. |
+| `ARCHITECTURE_SYSTEMS_ROOT=/tmp/tc0006-architecture docs/architecture/tools/text-alternatives.sh --write`, then `--check` | 0, 0 with cached CLI | Clean architecture-systems pin, byte-identical vendored theme, 44/44 contrast rows, seven use cases and 93 typed steps. Generated text matches. |
+
+The frozen-path check used this exact argument list.
+
+```sh
+git diff --exit-code 4970434 -- bun.lock package.json tsconfig.json .gitignore .github .radiant.json .demerzel.json src/cli.ts src/cli/args.ts src/cli/text.ts src/core/prepare.ts src/core/registry.ts src/core/lock.ts src/core/project-config.ts src/core/config.ts src/radiant/validators.ts src/radiant/python.ts src/radiant/project.ts src/radiant/units.ts src/radiant/config.ts docs/project/FRAME.md docs/project/ENGINEERING-PROFILE.md docs/project/contracts docs/architecture/tools docs/architecture/theme
+```
+
+The fix round remains `HOLD` for the owner-present agy smoke and orchestrator
+acceptance. The prior green CI was for the reviewed head. The candidate is an
+uncommitted worktree diff and needs integrated CI and committed-head readback.

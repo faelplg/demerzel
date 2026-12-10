@@ -35,7 +35,7 @@ const catalog = readCatalog(radiant, harnesses);
 if (!catalog.ok) throw new Error(catalog.failure.message);
 const facts = catalog.catalog.facts;
 const smokeConfig = process.env["DEMERZEL_SMOKE_CONFIG"];
-const parsedHerdr = parseHerdrConfig(smokeConfig ? JSON.parse(readFileSync(smokeConfig, "utf8")).herdr : null);
+const parsedHerdr = parseHerdrConfig(smokeConfig ? (JSON.parse(readFileSync(smokeConfig, "utf8")).herdr ?? null) : null);
 if (!parsedHerdr.ok) throw new Error(parsedHerdr.message);
 const prefix = (harness: string) => harness.replace(/[^A-Za-z0-9._-]/g, "-");
 
@@ -266,7 +266,9 @@ try {
     const expected = existsSync(markerPath) ? readFileSync(markerPath, "utf8").trim() : null;
     const c = t.report === "present" ? await cli("collect", t.id) : null;
     const content = (c?.envelope.tasks[0]?.collected?.content ?? null) as string | null;
-    const entry = { id: t.id, harness: r.harness, preparation: r.project_preparation?.outcome ?? null, prepared_before_session: r.history.findIndex((h) => h.event === "prepared") < r.history.findIndex((h) => h.event === "created" && h.detail?.["kind"] === "tab"), expected, content, read_prepared_file: expected !== null && content?.trim() === expected };
+    const prepared = r.history.findIndex((h) => h.event === "prepared");
+    const tabCreated = r.history.findIndex((h) => h.event === "created" && h.detail?.["kind"] === "tab");
+    const entry = { id: t.id, harness: r.harness, preparation: r.project_preparation?.outcome ?? null, prepared_before_session: prepared >= 0 && tabCreated >= 0 && prepared < tabCreated, expected, content, read_prepared_file: expected !== null && content?.trim() === expected };
     (report["prepared"] as unknown[]).push(entry);
     say(`${t.id}: read the prepared file ${entry.read_prepared_file}`);
   }

@@ -17,7 +17,8 @@ async function launch(role: string) {
   writeFileSync(join(guard, "agy-guard.py"), "#!/bin/sh\nexit 0\n");
   chmodSync(join(guard, "agy-guard.py"), 0o755);
   writeFileSync(join(guard, "hooks.json"), '{"hooks":{}}\n');
-  const root = process.env["DEMERZEL_RADIANT_ROOT"]!;
+  const root = process.env["DEMERZEL_RADIANT_ROOT"];
+  if (!root) throw new Error("Set DEMERZEL_RADIANT_ROOT to the clean pinned Radiant checkout.");
   const adapter = JSON.parse(readFileSync(join(root, "adapters/agy/provides.json"), "utf8"));
   const agents = JSON.parse(readFileSync(join(root, "skills/radiant-delegation/agents.json"), "utf8"));
   const facts = { harnesses: new Map([["agy", { cli: adapter.cli, efforts: adapter.efforts }]]), access: new Map<string, "read" | "write">(agents.agents.map((a: { name: string; access: "read" | "write" }) => [a.name, a.access])) };
@@ -32,22 +33,32 @@ async function launch(role: string) {
   if (outcome.kind === "failed") console.error(`Launch refusal: ${outcome.reason}`);
   return { outcome, fake, preparation, patches, worktree };
 }
-// Protects AC-agy-2: no tab may precede settings and guard preparation.
+// Protects AC-agy-2. Fails if tab creation precedes settings or guard
+// preparation, or if the write launch passes unexpected agent arguments.
 test("AC-agy-2 launches agy with settings and guard before the tab", async () => {
   const r = await launch("radiant-dev");
   expect(r.outcome.kind).toBe("ready");
   const calls = r.fake.calls();
-  expect(calls.findIndex((c) => c[0] === "tab")).toBeLessThan(calls.findIndex((c) => c[0] === "agent"));
+  const tabCreated = calls.findIndex((c) => c[0] === "tab" && c[1] === "create");
+  const agentStarted = calls.findIndex((c) => c[0] === "agent" && c[1] === "start");
+  expect(tabCreated).toBeGreaterThanOrEqual(0);
+  expect(agentStarted).toBeGreaterThanOrEqual(0);
+  expect(tabCreated).toBeLessThan(agentStarted);
   const start = calls.find((c) => c[0] === "agent" && c[1] === "start")!;
   expect(start.slice(start.indexOf("--") + 1)).toEqual(["--settings", r.preparation.data["settingsFile"] as string, "--model", "test-model"]);
   expect(r.patches).toHaveLength(1);
   expect(JSON.parse(readFileSync(join(sb.root, "observe"), "utf8"))).toMatchObject({ hooks: true, state: true, settings: true });
   expect(readFileSync(join(r.worktree, ".agents/hooks.json"), "utf8")).toBe('{"hooks":{}}\n');
 });
-// Protects AC-agy-4: dropping plan mode must fail while write launches still work.
+// Protects AC-agy-4. Fails if the read launch omits plan mode or passes
+// any other arguments beyond its settings file, plan mode and model.
 test("AC-agy-4 read roles receive exactly --mode plan", async () => {
   const r = await launch("radiant-grill");
   expect(r.outcome.kind).toBe("ready");
   const start = r.fake.calls().find((c) => c[0] === "agent" && c[1] === "start")!;
-  expect(start.slice(start.indexOf("--mode"), start.indexOf("--mode") + 2)).toEqual(["--mode", "plan"]);
+  const separator = start.indexOf("--");
+  expect(separator).toBeGreaterThanOrEqual(0);
+  expect(start.slice(separator + 1)).toEqual([
+    "--settings", r.preparation.data["settingsFile"] as string, "--mode", "plan", "--model", "test-model",
+  ]);
 });

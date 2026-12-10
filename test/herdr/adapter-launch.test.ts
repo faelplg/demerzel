@@ -1,8 +1,9 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { close, dispatch, resume } from "../../src/core/index.ts";
 import { resolveProject } from "../../src/core/project.ts";
+import { Registry } from "../../src/core/registry.ts";
 import type { TaskRecord } from "../../src/core/types.ts";
 import { HerdrBackend } from "../../src/herdr/backend.ts";
 import { parseHerdrConfig } from "../../src/herdr/config.ts";
@@ -23,9 +24,10 @@ afterEach(() => sb.cleanup());
 function backend(auto = false) { return new HerdrBackend(fake.env, { session: null, launch: { agy: { guard_dir: guard, auto_approve_allowlist: auto, trusted_workspaces: [sb.repo], path_prepend: ["/test/shim"], env: { LC_ALL: "C", EXTRA: "test" } } } }, launchFacts()); }
 function context(be = backend()) { return { cwd: sb.repo, env: fake.env, backend: be }; }
 function record(): TaskRecord { return JSON.parse(readFileSync(join(resolveProject(sb.repo, sb.env)!.dir, "tasks", `${id}.json`), "utf8")); }
-const input = (role = "radiant-dev") => ({ task: task({ id, harness: "agy", request: { role, pointers: [] } }), humanApproved: false });
+const input = (role = "radiant-dev", harness = "agy") => ({ task: task({ id, harness, request: { role, pointers: [] } }), humanApproved: false });
 
-// Protects G1-G8: data must reach disk before tab creation, even with inherited overrides.
+// Protects G1-G8. Fails if preparation is absent or recorded after tab creation,
+// or if inherited overrides replace the configured tab environment.
 test.each([false, true])("records guard preparation and pins tab environment, auto=%s", async (auto) => {
   const trace: string[] = [];
   const out = await dispatch(input(), { ...context(backend(auto)), trace: (s) => trace.push(s) });
@@ -36,7 +38,11 @@ test.each([false, true])("records guard preparation and pins tab environment, au
   const observed = JSON.parse(readFileSync(join(sb.root, "observed"), "utf8"));
   expect(observed).toMatchObject({ hooks: true, state: true, settings: true, hooksSha256: d["hooksSha256"] });
   expect(observed.env).toEqual(["EXTRA=test", "LC_ALL=C", `PATH=/test/shim:${fake.env["PATH"]}`, "TECBOT_AGY_ALLOWLIST=", `TECBOT_AGY_AUTO_APPROVE=${auto ? 1 : 0}`, "TECBOT_AGY_GUARD_LOG=", "TECBOT_AGY_INBOX=", "TECBOT_AGY_SETTINGS="]);
-  expect(trace.indexOf("wrote:preparation")).toBeLessThan(trace.indexOf("wrote:created:tab"));
+  const preparationWritten = trace.indexOf("wrote:preparation");
+  const tabRecorded = trace.indexOf("wrote:created:tab");
+  expect(preparationWritten).toBeGreaterThanOrEqual(0);
+  expect(tabRecorded).toBeGreaterThanOrEqual(0);
+  expect(preparationWritten).toBeLessThan(tabRecorded);
   expect(r.created.map((c) => c.kind)).toEqual(["worktree", "tab", "pane", "agent"]);
   const settings = JSON.parse(readFileSync(d["settingsFile"] as string, "utf8"));
   expect(settings.trustedWorkspaces).toEqual([sb.repo, r.worktree]);
@@ -45,31 +51,46 @@ test.each([false, true])("records guard preparation and pins tab environment, au
   expect((await close({ id, discardWorktree: true }, context())).code).toBe(0);
   expect(existsSync(r.worktree)).toBe(false);
 });
-// Protects M3: unknown direct callers get the restrictive mode.
+// Protects M3. Fails if an unknown role starts without plan mode.
 test("an unknown role starts in plan mode", async () => {
   expect((await dispatch(input("unknown-role"), context())).code).toBe(0);
   expect(record().preparation["mode"]).toBe("plan");
   expect(fake.calls().find((c) => c[0] === "agent" && c[1] === "start")).toContain("--mode");
 });
-// Protects P1-P3: resume checks recorded data with empty adapter maps and no Radiant read.
-test.each(["intact", "hooks missing", "hooks changed", "state missing", "state changed", "script missing", "hash missing"])("resume with %s guard", async (change) => {
+// Protects P1-P3. Fails if resume needs live adapter facts, sends with a broken
+// guard, or reports a failure without naming the affected file or field.
+test.each([
+  "intact", "hooks missing", "hooks changed", "state missing", "state changed",
+  "settings missing", "settings changed", "script missing", "hash missing",
+])("resume with %s guard", async (change) => {
   fake.script({ start: { agy: "not_ready" } });
   expect((await dispatch(input(), context())).code).toBe(1);
   const r = record(); fake.setAgentStatus(r.agent_name, "idle");
   const hooks = join(r.worktree, ".agents/hooks.json"), state = join(r.worktree, ".agents/tecbot-guard.json");
-  if (change === "hooks missing") rmSync(hooks);
-  if (change === "hooks changed") writeFileSync(hooks, "changed");
-  if (change === "state missing") rmSync(state);
-  if (change === "state changed") writeFileSync(state, "{}");
-  if (change === "script missing") rmSync(join(guard, "agy-guard.py"));
-  if (change === "hash missing") { delete r.preparation["hooksSha256"]; writeFileSync(join(resolveProject(sb.repo, sb.env)!.dir, "tasks", `${id}.json`), JSON.stringify(r)); }
+  const files = new Map([
+    ["hooks", hooks], ["state", state], ["settings", r.preparation["settingsFile"] as string],
+    ["script", join(guard, "agy-guard.py")],
+  ]);
+  const [target = "", action] = change.split(" ");
+  const file = files.get(target);
+  if (file !== undefined) {
+    if (action === "missing") rmSync(file);
+    else writeFileSync(file, "[]");
+  }
+  if (target === "hash") {
+    delete r.preparation["hooksSha256"];
+    writeFileSync(join(resolveProject(sb.repo, sb.env)!.dir, "tasks", `${id}.json`), JSON.stringify(r));
+  }
   const be = new HerdrBackend(fake.env, { session: null }, { harnesses: new Map(), access: new Map() });
   const out = await resume(id, context(be));
   expect(out.code).toBe(change === "intact" ? 0 : 1);
+  if (change === "intact") expect(out.envelope.tasks[0]?.backend_error).toBeNull();
+  else expect(out.envelope.tasks[0]?.backend_error).toContain(file ?? "hooksSha256");
   expect(record().lifecycle).toBe(change === "intact" ? "launched" : "launch-failed");
   expect(fake.calls().some((c) => c[0] === "agent" && c[1] === "prompt")).toBe(change === "intact");
 });
-// Protects G7: failures before guard verification must leave only the worktree.
+// Protects G7. Fails if a settings, install or check failure creates a herdr
+// resource or omits the failed step from the diagnostic.
 test.each(["settings", "install", "check"])("%s failure has no herdr effect", async (step) => {
   const be = backend();
   if (step === "settings") {
@@ -84,33 +105,104 @@ test.each(["settings", "install", "check"])("%s failure has no herdr effect", as
   expect(record().created.map((c) => c.kind)).toEqual(["worktree"]);
   expect(fake.calls().some((c) => c[0] === "tab" || (c[0] === "agent" && c[1] === "start"))).toBe(false);
 });
-// Protects the core callback: a duplicate key is a core launch error, never backend.
-test("onPreparation rejects repeated keys as a core error", async () => {
+// Protects output 4. Fails if a duplicate patch allows tab creation, is blamed
+// on the backend, or later writes to the backend's copy change the record.
+test("onPreparation stops the backend on a repeated key and keeps the first value", async () => {
   const be = backend();
-  be.launch = async (plan, preparation, created, patch) => {
-    patch!({ cli: "other" });
-    return { kind: "failed", reason: "backend placeholder", ids: { workspace: plan.projectWorkspace.id, tab: null, pane: null } };
+  const prepare = be.prepare.bind(be);
+  const firstHash = "a".repeat(64);
+  be.prepare = (plan) => {
+    const preparation = prepare(plan);
+    preparation.data["hooksSha256"] = firstHash;
+    return preparation;
   };
-  const out = await dispatch(input(), context(be));
-  expect(out.envelope.tasks[0]?.launch_error).toBe("preparation key already recorded: cli");
-  expect(out.envelope.tasks[0]?.backend_error).toBeNull();
-  expect(record().preparation["cli"]).toBe("agy");
-  expect(fake.calls().some((c) => c[0] === "tab")).toBe(false);
+  const launch = be.launch.bind(be);
+  be.launch = async (plan, preparation, created, patch) => {
+    try {
+      return await launch(plan, preparation, created, (data) => patch!({ extra: "refused", ...data }));
+    } finally {
+      preparation.data["hooksSha256"] = "backend-local value";
+      (preparation.data["tabEnv"] as string[]).push("BACKEND_LOCAL=1");
+    }
+  };
+  const writes = spyOn(Registry.prototype, "write");
+  try {
+    const out = await dispatch(input(), context(be));
+    expect(fake.calls().some((c) => c[0] === "tab" && c[1] === "create")).toBe(false);
+    expect(out.code).toBe(1);
+    expect(out.envelope.tasks[0]?.launch_error).toBe("preparation key already recorded: hooksSha256");
+    expect(out.envelope.tasks[0]?.backend_error).toBeNull();
+    const memory = writes.mock.lastCall?.[0].preparation;
+    const disk = record().preparation;
+    for (const preparation of [memory, disk]) {
+      expect(preparation?.["hooksSha256"]).toBe(firstHash);
+      expect(preparation?.["extra"]).toBeUndefined();
+      expect(preparation?.["tabEnv"]).not.toContain("BACKEND_LOCAL=1");
+    }
+  } finally {
+    writes.mockRestore();
+  }
 });
-// Protects C1-C2: each invalid shape is diagnosed without echoing env values.
+// Protects C1-C2. Fails if invalid input is accepted, an offending key is
+// omitted or quoted incorrectly, or the diagnostic echoes an env value.
+const quotedKey = 'bad"key\n';
 test.each([
-  null, [], { other: {} }, { agy: null }, { agy: {} }, { agy: { guard_dir: "relative" } },
-  { agy: { guard_dir: "/guard", unknown: true } }, { agy: { guard_dir: "/guard", auto_approve_allowlist: 1 } },
-  { agy: { guard_dir: "/guard", trusted_workspaces: ["/same", "/same"] } },
-  { agy: { guard_dir: "/guard", path_prepend: ["/bad:path"] } },
-  ...["PATH", "TECBOT_AGY_AUTO_APPROVE", "lower"].map((key) => ({ agy: { guard_dir: "/guard", env: { [key]: "private-value" } } })),
-  { agy: { guard_dir: "/guard", env: { OK: "private-value\n" } } },
-].map((launch) => ({ launch })))("rejects invalid launch configuration %j", ({ launch }) => {
+  [null, "herdr.launch"], [[], "herdr.launch"], [{ other: {} }, '"other"'],
+  [{ [quotedKey]: {} }, JSON.stringify(quotedKey)],
+  [{ agy: null }, "agy"], [{ agy: {} }, "agy.guard_dir"],
+  [{ agy: { guard_dir: "relative" } }, "agy.guard_dir"],
+  [{ agy: { guard_dir: "/guard\n" } }, "agy.guard_dir"],
+  [{ agy: { guard_dir: "/guard", [quotedKey]: true } }, `agy ${JSON.stringify(quotedKey)}`],
+  [{ agy: { guard_dir: "/guard", auto_approve_allowlist: 1 } }, "agy.auto_approve_allowlist"],
+  [{ agy: { guard_dir: "/guard", trusted_workspaces: ["/same", "/same"] } }, "agy.trusted_workspaces"],
+  [{ agy: { guard_dir: "/guard", path_prepend: ["/bad:path"] } }, "agy.path_prepend[0]"],
+  ...["trusted_workspaces", "path_prepend"].flatMap((key) => [
+    [{ agy: { guard_dir: "/guard", [key]: "/path" } }, `agy.${key}`],
+    [{ agy: { guard_dir: "/guard", [key]: ["relative"] } }, `agy.${key}[0]`],
+  ]),
+  ...["HOME", "PATH", "TECBOT_AGY_AUTO_APPROVE", "TECBOT_AGY_SETTINGS", "TECBOT_AGY_ALLOWLIST",
+    "TECBOT_AGY_INBOX", "TECBOT_AGY_GUARD_LOG", "lower", quotedKey].map((key) =>
+    [{ agy: { guard_dir: "/guard", env: { [key]: "private-value" } } }, `agy.env ${JSON.stringify(key)}`]),
+  [{ agy: { guard_dir: "/guard", env: { OK: "private-value\n" } } }, 'agy.env "OK"'],
+] as [unknown, string][])("rejects invalid launch configuration %j", (launch, diagnostic) => {
   const parsed = parseHerdrConfig({ launch });
   expect(parsed.ok).toBe(false);
-  if (!parsed.ok) { expect(parsed.message).toContain("herdr.launch"); expect(parsed.message).not.toContain("private-value"); }
+  if (!parsed.ok) {
+    expect(parsed.message).toContain("herdr.launch");
+    expect(parsed.message).toContain(`${diagnostic}${diagnostic === "herdr.launch" ? "" : ":"}`);
+    expect(parsed.message).not.toContain("private-value");
+  }
 });
-// Protects H3, E1-E3 and P2 independently of adapter names.
+// Protects C1-C2. Fails if launch diagnostics insert a space before the
+// separator or claim that trusted workspaces forbid a path separator colon.
+test.each([
+  [null, "herdr.launch: must be an object"],
+  [{ agy: { guard_dir: "/guard", trusted_workspaces: ["relative"] } },
+    "herdr.launch agy.trusted_workspaces[0]: must be an absolute path without control characters"],
+  [{ agy: { guard_dir: "/guard", path_prepend: ["/bad:path"] } },
+    "herdr.launch agy.path_prepend[0]: must be an absolute path without control characters or a path separator colon"],
+] as [unknown, string][])("describes the rule for invalid launch configuration %j", (launch, message) => {
+  expect(parseHerdrConfig({ launch })).toEqual({ ok: false, message });
+});
+// Protects G10 and M4. Fails if a read role adds mode to a Claude or Codex
+// launch when the backend constructs the final herdr argv.
+test.each([["claude-code", "claude"], ["codex", "codex"]])("%s launches a read role without mode", async (harness, cli) => {
+  const facts = launchFacts();
+  const role = "radiant-grill";
+  expect(facts.access.get(role)).toBe("read");
+  const be = new HerdrBackend(fake.env, { session: null }, facts);
+  const out = await dispatch(input(role, harness), context(be));
+  expect(out.code).toBe(0);
+  const start = fake.calls().find((c) => c[0] === "agent" && c[1] === "start") ?? [];
+  const separator = start.indexOf("--");
+  const kind = start.indexOf("--kind");
+  expect(separator).toBeGreaterThanOrEqual(0);
+  expect(kind).toBeGreaterThanOrEqual(0);
+  expect(start[kind + 1]).toBe(cli);
+  expect(start.slice(separator + 1)).not.toContain("--mode");
+});
+// Protects H3, E1-E3 and P2. Fails if support uses adapter names, treats
+// inherited entries as supported, or runs a Claude check for unrelated data.
 test("facts decide support, effort and legacy postconditions", async () => {
   const facts = launchFacts();
   facts.harnesses.set("synthetic", { cli: "agy", efforts: ["custom"] });
@@ -122,7 +214,8 @@ test("facts decide support, effort and legacy postconditions", async () => {
   expect(await be.verifyLaunch(check)).toEqual({ ok: true });
   expect(fake.calls()).toEqual([]);
 });
-// Protects G0, E1-E3, M4 and PATH composition, without mutating process environments.
+// Protects G0, E1-E3 and M4. Fails if preparation applies an unsupported effort,
+// includes agy data for other CLIs, or adds a trailing separator to an empty PATH.
 test("preparation follows adapter efforts and keeps cli-specific launch data", async () => {
   const facts = launchFacts();
   const captured: import("../../src/core/backend.ts").LaunchPlan[] = [];
@@ -143,7 +236,7 @@ test("preparation follows adapter efforts and keeps cli-specific launch data", a
   const future = new HerdrBackend(fake.env, { session: null, launch: { agy: { guard_dir: guard } } }, facts);
   expect(future.prepare({ ...plan, harness: "future-agy", effort: "custom" }).effort).toEqual({ applied: null, omittedReason: "cli agy takes no effort flag" });
 });
-// Protects G2: direct backend callers must supply durable preparation reporting.
+// Protects G2. Fails if agy creates files or a tab without a preparation callback.
 test("agy without onPreparation refuses before settings or herdr effects", async () => {
   const be = backend(), original = be.launch.bind(be);
   be.launch = (plan, preparation, created) => original(plan, preparation, created);
@@ -152,14 +245,14 @@ test("agy without onPreparation refuses before settings or herdr effects", async
   expect(fake.calls().some((c) => c[0] === "tab")).toBe(false);
   expect(existsSync(record().preparation["settingsFile"] as string)).toBe(false);
 });
-// Protects P2: legacy Claude records are detected by preparation rather than harness names.
+// Protects P2. Fails if a legacy worktreeName no longer triggers the Claude check.
 test("legacy worktreeName invokes the Claude postcondition", async () => {
   const be = new HerdrBackend(fake.env, { session: null }, { harnesses: new Map(), access: new Map() }, { postconditionWaitMs: 0 });
   const check = { agentName: "legacy", harness: "unrelated", branch: "main", baseCommit: "missing", worktreePath: sb.repo, mainCheckout: sb.repo, preparation: { worktreeName: "legacy" } };
   await expect(be.verifyLaunch(check)).rejects.toThrow("herdr agent get");
   expect(fake.calls().some((c) => c[0] === "agent" && c[1] === "get")).toBe(true);
 });
-// Protects G2 readback: a failed tab creation still retains the installed hook digest.
+// Protects G2. Fails if a tab creation failure loses the hook digest or records a tab.
 test("a failed tab creation preserves hooksSha256 on disk", async () => {
   fake.script({ createAnswer: "empty-noop" });
   expect((await dispatch(input(), context())).code).toBe(1);

@@ -88,6 +88,8 @@ export interface Backend {
   // core records it before the backend moves on. Since Spec 0.15 the core
   // creates the branch and the worktree before launch, so a backend only
   // opens the session and starts the agent.
+  // onPreparation persists newly learned fields before returning. A refusal
+  // throws and propagates out of launch before the backend's next effect.
   launch(plan: LaunchPlan, preparation: Preparation, onCreated: (resource: Created) => void, onPreparation?: (patch: Record<string, unknown>) => void): Promise<LaunchOutcome>;
   // The launch postcondition of Spec 2.5, used by launch after agent start
   // and by resume right before it sends.

@@ -96,7 +96,7 @@ Demerzel writes session-only settings outside the worktree and installs and
 checks the user's own guard before opening the tab. It copies `hooks.json` and
 never replaces `agy-guard.py` or the user's allowlist. Auto-approval defaults
 to off. The optional environment values appear in argv and the registry;
-keep secrets out of them. `PATH` and guard override names are reserved.
+keep secrets out of them. `HOME`, `PATH` and guard override names are reserved.
 Read roles start with exactly `--mode plan`; plan and return-file approvals
 can still require a human. Demerzel never answers permission prompts.
 

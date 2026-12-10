@@ -126,7 +126,7 @@ export async function dispatch(input: DispatchInput, ctx: Context): Promise<Outc
       agent_name: name,
       project_workspace: lookup.workspace,
       backend_ids: { workspace: lookup.workspace.id, tab: null, pane: null },
-      preparation: preparation.data,
+      preparation: structuredClone(preparation.data),
       project_preparation: {
         file: PROJECT_FILE,
         commit: base.commit,
@@ -244,11 +244,11 @@ export async function dispatch(input: DispatchInput, ctx: Context): Promise<Outc
         registry.write(record);
         ctx.trace?.(`wrote:created:${resource.kind}`);
       }, (patch) => {
-        if (preparationError !== null) return;
+        if (preparationError !== null) throw new Error(preparationError);
         const repeated = Object.keys(patch).find((key) => Object.hasOwn(record.preparation, key));
         if (repeated !== undefined) {
           preparationError = `preparation key already recorded: ${repeated}`;
-          return;
+          throw new Error(preparationError);
         }
         Object.assign(record.preparation, patch);
         registry.write(record);

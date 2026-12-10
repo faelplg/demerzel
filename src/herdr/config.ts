@@ -27,7 +27,7 @@ export function parseHerdrConfig(block: Record<string, unknown> | null): { ok: t
   }
   if (Object.hasOwn(block, "launch")) {
     const launch = block["launch"];
-    const invalid = (key: string, rule: string) => ({ ok: false as const, message: `herdr.launch ${key}: ${rule}` });
+    const invalid = (key: string, rule: string) => ({ ok: false as const, message: `herdr.launch${key ? ` ${key}` : ""}: ${rule}` });
     const object = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
     const path = (v: unknown): v is string => typeof v === "string" && isAbsolute(v) && !CONTROL.test(v);
     if (!object(launch)) return invalid("", "must be an object");
@@ -43,14 +43,18 @@ export function parseHerdrConfig(block: Record<string, unknown> | null): { ok: t
         if (!Object.hasOwn(agy, key)) continue;
         const list = agy[key];
         if (!Array.isArray(list)) return invalid(`agy.${key}`, "must be an array of absolute paths");
-        for (const [i, item] of list.entries()) if (!path(item) || (key === "path_prepend" && item.includes(":"))) return invalid(`agy.${key}[${i}]`, "must be an absolute path without control characters or a path separator colon");
+        const pathPrepend = key === "path_prepend";
+        const rule = `must be an absolute path without control characters${pathPrepend ? " or a path separator colon" : ""}`;
+        for (const [i, item] of list.entries()) {
+          if (!path(item) || (pathPrepend && item.includes(":"))) return invalid(`agy.${key}[${i}]`, rule);
+        }
         if (key === "trusted_workspaces" && new Set(list).size !== list.length) return invalid(`agy.${key}`, "must contain unique paths");
       }
       if (Object.hasOwn(agy, "auto_approve_allowlist") && typeof agy["auto_approve_allowlist"] !== "boolean") return invalid("agy.auto_approve_allowlist", "must be a boolean");
       if (Object.hasOwn(agy, "env")) {
         const env = agy["env"];
         if (!object(env)) return invalid("agy.env", "must be an object");
-        const reserved: readonly string[] = ["PATH", guardEnvironment.autoApprove, ...guardEnvironment.cleared];
+        const reserved: readonly string[] = ["HOME", "PATH", guardEnvironment.autoApprove, ...guardEnvironment.cleared];
         for (const [key, value] of Object.entries(env)) {
           if (!/^[A-Z_][A-Z0-9_]*$/.test(key) || reserved.includes(key)) return invalid(`agy.env ${JSON.stringify(key)}`, "must be an uppercase environment name other than reserved variables");
           if (typeof value !== "string" || CONTROL.test(value)) return invalid(`agy.env ${JSON.stringify(key)}`, "must be a string without control characters");

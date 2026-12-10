@@ -62,7 +62,11 @@ describe("the launch check at resume, Claude Code (P1, P3)", () => {
     expect(r.code).toBe(0);
     expect(prompts(from)).toHaveLength(1);
     const reads = fake.calls().slice(from).map((c) => c.slice(0, 2).join(" "));
-    expect(reads.indexOf("agent get")).toBeLessThan(reads.indexOf("agent prompt"));
+    const checked = reads.indexOf("agent get");
+    const prompted = reads.indexOf("agent prompt");
+    expect(checked).toBeGreaterThanOrEqual(0);
+    expect(prompted).toBeGreaterThanOrEqual(0);
+    expect(checked).toBeLessThan(prompted);
   });
 
   // Each change happens after the launch was checked and before resume:

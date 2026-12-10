@@ -207,15 +207,17 @@ Successful Codex example; Claude Code uses the same prepared worktree through it
 15. `demerzel.core` → `git` [sync, solid, normal]: when preparation is configured: after committed argv runs in worktree under task lock, check branch and HEAD identity
 16. `demerzel.core` → `demerzel.registryStore` [data-flow, dashed, crow]: when preparation is configured: retake project lock, record results and prepared
 17. `demerzel.core` → `demerzel.herdrBackend` [sync, solid, normal]: launch, record resources and send request
-18. `demerzel.herdrBackend` → `agyGuard` [sync, solid, normal]: when the cli is agy: write agy settings, install and check the user guard
-19. `demerzel.herdrBackend` → `demerzel.registryStore` [data-flow, dashed, crow]: when the cli is agy: persist hooks SHA-256 before the tab
-20. `demerzel.herdrBackend` → `herdr` [sync, solid, normal]: when the cli is agy: create unit tab with configured env and start agy with --settings, read role mode and --model
-21. `demerzel.herdrBackend` → `herdr` [sync, solid, normal]: otherwise: create unit tab and start Codex; prompt until working or blocked
-22. `herdr` → `codex` [async, dotted, open]: start harness and deliver pointer-only request
-23. `herdr` → `demerzel.herdrBackend` [data-flow, dashed, crow]: confirmed resource IDs and prompt outcome
-24. `demerzel.core` → `demerzel.registryStore` [data-flow, dashed, crow]: record launched and request_sent
-25. `demerzel.core` → `demerzel.cli` [data-flow, dashed, crow]: TaskView and exit 0 for confirmed success
-26. `demerzel.cli` → `orchestrator` [data-flow, dashed, crow]: JSON envelope or short text
+18. `demerzel.herdrBackend` → `agyGuard` [sync, solid, normal]: when the cli is agy: write agy settings and install the user guard
+19. `demerzel.herdrBackend` → `demerzel.core` [sync, solid, normal]: when the cli is agy: report hooks SHA-256 through onPreparation
+20. `demerzel.core` → `demerzel.registryStore` [data-flow, dashed, crow]: when the cli is agy: persist hooks SHA-256 before returning from onPreparation
+21. `demerzel.herdrBackend` → `agyGuard` [sync, solid, normal]: when the cli is agy: check the user guard
+22. `demerzel.herdrBackend` → `herdr` [sync, solid, normal]: when the cli is agy: create unit tab with configured env and start agy with --settings, read role mode and --model
+23. `demerzel.herdrBackend` → `herdr` [sync, solid, normal]: otherwise: create unit tab and start Codex; prompt until working or blocked
+24. `herdr` → `codex` [async, dotted, open]: start harness and deliver pointer-only request
+25. `herdr` → `demerzel.herdrBackend` [data-flow, dashed, crow]: confirmed resource IDs and prompt outcome
+26. `demerzel.core` → `demerzel.registryStore` [data-flow, dashed, crow]: record launched and request_sent
+27. `demerzel.core` → `demerzel.cli` [data-flow, dashed, crow]: TaskView and exit 0 for confirmed success
+28. `demerzel.cli` → `orchestrator` [data-flow, dashed, crow]: JSON envelope or short text
 
 ## Legend
 

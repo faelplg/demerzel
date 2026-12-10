@@ -310,7 +310,7 @@ sem a variável. JSON, porque o Bun lê sem dependência e porque é o formato d
   `auto_approve_allowlist` (boolean, default false), `path_prepend` (absolute
   directories without `:` or control characters), and `env` (names matching
   `^[A-Z_][A-Z0-9_]*$`, strings without control characters). `env` forbids
-  `PATH` and the five guard override variables listed in section 2.5.
+  `HOME`, `PATH` and the five guard override variables listed in section 2.5.
   Unknown keys refuse. Validation reads no path on disk. Every violation
   refuses every command before effects with `config-invalid`, exit 2, an
   English message naming `herdr.launch`, the offending key or index (keys
@@ -485,12 +485,13 @@ labels fails safe as `backend-unavailable`. The scenario records its version. O 
 - `Backend.launch` gains optional fourth parameter
   `onPreparation?: (patch: Record<string, unknown>) => void`.
   `LaunchPlan` carries the registry `logDir` and `role: task.request.role`;
-  `LaunchCheck` carries recorded `preparation`. While launching, the core
-  merges new patch keys, writes the record, and traces `wrote:preparation`
-  before the callback returns, with no history event. A repeated key is a
-  launch error with `source: "core"`: the callback records the refusal
-  without throwing, and the core returns it after launch returns, so the
-  catch for backend throws cannot misclassify it. Other backends may ignore it.
+  `LaunchCheck` carries recorded `preparation`. The core initializes the
+  record with its own copy of the data from `prepare`. While launching, the
+  callback merges new patch keys, writes the record, and traces `wrote:preparation` before
+  returning, with no history event. A repeated key leaves the recorded
+  preparation intact in memory and on disk. The callback throws to stop the
+  launch before the next herdr call, and the core classifies the refusal as
+  a launch error with `source: "core"`. Other backends may ignore the callback.
 - agy `tab create` adds one `--env NAME=VALUE` per pair in name order:
   configured env; `TECBOT_AGY_AUTO_APPROVE=1` or `=0` from autoApprove;
   empty `TECBOT_AGY_SETTINGS`, `TECBOT_AGY_ALLOWLIST`, `TECBOT_AGY_INBOX`,
