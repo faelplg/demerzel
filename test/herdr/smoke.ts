@@ -25,7 +25,7 @@ import type { TaskRecord } from "../../src/core/types.ts";
 import { HerdrBackend } from "../../src/herdr/backend.ts";
 
 const repo = process.env["DEMERZEL_SMOKE_REPO"];
-if (repo === undefined || repo === "") throw new Error("defina DEMERZEL_SMOKE_REPO com o path do repositório descartável do smoke");
+if (repo === undefined || repo === "") throw new Error("Set DEMERZEL_SMOKE_REPO to the disposable smoke repository path.");
 const count = Number(process.env["DEMERZEL_SMOKE_COUNT"] ?? "5");
 const waitMs = Number(process.env["DEMERZEL_SMOKE_WAIT_MS"] ?? "900000");
 const harnesses = (process.env["DEMERZEL_SMOKE_HARNESSES"] ?? "codex,claude-code").split(",");
