@@ -229,7 +229,7 @@ worktree of the project sees the same tasks as its main checkout.
 ```sh
 DEMERZEL_RADIANT_ROOT=<radiant-checkout-at-the-pin> bun run check
 bun run test:core          # the core suite with only git and bun on PATH
-bun run scenario:herdr     # against a real herdr server it starts and stops
+DEMERZEL_RADIANT_ROOT=<radiant-checkout-at-the-pin> bun run scenario:herdr  # isolated real server
 ```
 
 `bun run check` runs the typecheck, the core suite without python3, and the
@@ -237,9 +237,25 @@ herdr backend, CLI and Radiant integration tests. The integration tests need
 a clean Radiant checkout at the `radiant_revision` of `.radiant.json` and fail
 with what to do when it is missing. CI runs the same check on macOS and Linux.
 
-`DEMERZEL_SMOKE_REPO=<throwaway-repository> bun run smoke:herdr` launches real
-Claude Code and Codex sessions and spends model usage, so it stays out of the
-check.
+The manual smoke launches real harnesses and spends model usage, so it stays
+outside `check` and requires the owner present. Set `DEMERZEL_SMOKE_REPO` to a
+throwaway repository and `DEMERZEL_RADIANT_ROOT` to a clean Radiant checkout at
+the project's pin. Optional variables:
+
+- `DEMERZEL_SMOKE_HARNESSES`: comma-separated adapter names, default `codex,claude-code`.
+- `DEMERZEL_SMOKE_COUNT`: short launches per harness, default `5`; use `1` for manual agy runs.
+- `DEMERZEL_SMOKE_ROLE`: task role, default `radiant-dev`; use `radiant-grill` for a read role.
+- `DEMERZEL_SMOKE_CONFIG`: a JSON file whose `herdr` block carries `launch.agy`, required for an agy run.
+- `DEMERZEL_SMOKE_WAIT_MS`: wait timeout in milliseconds, default `900000`.
+
+For the agy-only smoke in TC-0006 section 11:
+
+```sh
+DEMERZEL_SMOKE_HARNESSES=agy DEMERZEL_SMOKE_COUNT=1 DEMERZEL_RADIANT_ROOT=<radiant> DEMERZEL_SMOKE_CONFIG=<config.json> DEMERZEL_SMOKE_REPO=<throwaway-repository> bun run smoke:herdr
+```
+
+Repeat with `DEMERZEL_SMOKE_ROLE=radiant-grill` for the read-role run. Version
+probes include herdr and only the selected adapters' cli executables.
 
 This repository is developed under Radiant: [AGENTS.md](AGENTS.md) has the
 local rules for agents, and the Task Contracts are in

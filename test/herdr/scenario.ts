@@ -1,5 +1,6 @@
 import { launchFacts } from "./helpers/facts.ts";
 // Verification 7 of the Spec against the real herdr, TC-0002 section 11.
+// DEMERZEL_RADIANT_ROOT=<radiant-checkout-at-the-pin> bun run scenario:herdr
 // It starts its own herdr server in a session named dz-test-<random>, with a
 // minimal environment so no variable of the calling session reaches a pane;
 // keeps the Demerzel state and configuration in a temporary sandbox; and puts

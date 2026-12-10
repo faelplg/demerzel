@@ -1,3 +1,4 @@
+import { versionClis } from "./helpers/smoke-versions.ts";
 import { readCatalog } from "../../src/radiant/catalog.ts";
 import { parseHerdrConfig } from "../../src/herdr/config.ts";
 // For manual agy runs use DEMERZEL_SMOKE_COUNT=1; each launch may need human approval.
@@ -6,7 +7,13 @@ import { parseHerdrConfig } from "../../src/herdr/config.ts";
 // with the owner present. It spends model calls and the harnesses may ask
 // for permission to write the return file.
 //
-//   DEMERZEL_SMOKE_REPO=<disposable repo> bun run smoke:herdr
+// Required: DEMERZEL_SMOKE_REPO and DEMERZEL_RADIANT_ROOT (clean checkout at the pin).
+// Optional: DEMERZEL_SMOKE_HARNESSES (default codex,claude-code),
+// DEMERZEL_SMOKE_COUNT (default 5), DEMERZEL_SMOKE_ROLE (default radiant-dev),
+// DEMERZEL_SMOKE_CONFIG (JSON with herdr.launch.agy, required for agy),
+// and DEMERZEL_SMOKE_WAIT_MS (default 900000).
+// agy-only run with the owner present; add DEMERZEL_SMOKE_ROLE=radiant-grill for read:
+//   DEMERZEL_SMOKE_HARNESSES=agy DEMERZEL_SMOKE_COUNT=1 DEMERZEL_RADIANT_ROOT=<radiant> DEMERZEL_SMOKE_CONFIG=<config.json> DEMERZEL_SMOKE_REPO=<throwaway-repository> bun run smoke:herdr
 //
 // The first run creates the disposable repository and stops, so the owner can
 // trust it once in each CLI. Since TC-0004 the repository also carries a
@@ -34,6 +41,7 @@ if (!radiant) throw new Error("Set DEMERZEL_RADIANT_ROOT to the pinned checkout.
 const catalog = readCatalog(radiant, harnesses);
 if (!catalog.ok) throw new Error(catalog.failure.message);
 const facts = catalog.catalog.facts;
+const probes = versionClis(harnesses, facts.harnesses);
 const smokeConfig = process.env["DEMERZEL_SMOKE_CONFIG"];
 const parsedHerdr = parseHerdrConfig(smokeConfig ? (JSON.parse(readFileSync(smokeConfig, "utf8")).herdr ?? null) : null);
 if (!parsedHerdr.ok) throw new Error(parsedHerdr.message);
@@ -174,9 +182,9 @@ function taskFor(harness: string, id: string, pointer: string) {
 let server: ReturnType<typeof Bun.spawn> | null = null;
 const ids: string[] = [];
 try {
-  (report["versions"] as Record<string, string>)["herdr"] = versionOf([realHerdr, "--version"]);
-  (report["versions"] as Record<string, string>)["claude"] = versionOf(["claude", "--version"]);
-  (report["versions"] as Record<string, string>)["codex"] = versionOf(["codex", "--version"]);
+  for (const cli of probes) {
+    (report["versions"] as Record<string, string>)[cli] = versionOf([cli === "herdr" ? realHerdr : cli, "--version"]);
+  }
   server = Bun.spawn([realHerdr, "--session", session, "server"], { env: serverEnv, stdout: "ignore", stderr: "ignore" });
   const deadline = Date.now() + 15_000;
   while (!(await backend.probe()).running) {

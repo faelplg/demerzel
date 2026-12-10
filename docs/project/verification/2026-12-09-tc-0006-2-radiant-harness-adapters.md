@@ -434,3 +434,73 @@ with 3 passing tests and 0 failures.
 
 Status remains `HOLD` pending the owner-present agy smoke, integrated CI,
 and orchestrator acceptance.
+
+## Fix round 3
+
+Codex, `gpt-6.1-sol`: the orchestrator sent `.radiant/fix3-brief.md` to the
+unit 2 Build agent's session, which runs `gpt-6.1-sol`, not to the `gpt-6.2-sol`
+session of rounds 1 and 2, so the brief's model line does not hold. On baseline
+`949563f16566028f7cdc18ec571a98fe7da25bb0` (PR #97, contract revision 9).
+Status remains `HOLD` for the owner-present agy smoke and orchestrator acceptance.
+
+| Copilot thread | Change and evidence |
+| --- | --- |
+| scenario.ts:1, documented scenario omitted the required Radiant root | README's development block and the scenario header now show `DEMERZEL_RADIANT_ROOT=<radiant-checkout-at-the-pin> bun run scenario:herdr`. The explicit requirement remains; no path is inferred from the map. The missing-variable run below fails with the existing clear instruction. AGENTS.md is outside scope and unchanged. |
+| smoke.ts:35, smoke prerequisites and options were undocumented | README and the smoke header list required repository and clean pinned Radiant checkout, all five optional variables named in the brief, the required agy configuration file shape, and the agy-only section 11 command. They describe the read-role repeat and manual count of one. |
+| smoke.ts:35, version probes included unselected harnesses and omitted agy | `helpers/smoke-versions.ts` selects herdr and the selected adapters' cli values, deduplicated in selection order. Missing cli facts fail with the harness name before server startup. The runner resolves the list immediately after reading the catalog, then probes and records only that list before starting its server. Four pure tests under test/herdr protect the selection and refusal. |
+
+The one-line `DEMERZEL_SMOKE_REPO` error translation is a separate commit-sized
+change for the orchestrator to stage independently: the isolated smoke.ts hunk
+changes `defina DEMERZEL_SMOKE_REPO com o path do repositório descartável do smoke`
+to `Set DEMERZEL_SMOKE_REPO to the disposable smoke repository path.` Other
+Portuguese strings are unchanged. No commit was created by this fix round.
+
+### Red, green and mutation
+
+Before the helper existed, the test file inlined the old unconditional
+`["herdr", "claude", "codex"]` selection. `bun test test/herdr/smoke-versions.test.ts`
+exited 1 with four assertion failures. In particular, `agy-only smoke probes herdr
+and agy only` expected `["herdr", "agy"]` but received `["herdr", "claude", "codex"]`;
+`unknown harness fails before version probes` expected a throw naming
+`missing-adapter`, but the old behavior did not throw. These were behavior
+failures, not missing-import or syntax errors.
+
+After extracting the pure helper and wiring the runner, the same command exited 0:
+`4 pass`, `0 fail`. The other tests cover selected codex/claude-code clis and two
+synthetic aliases sharing a custom cli. Every test comment names its regression.
+
+Mutation: replaced only `return [...clis];` with
+`return [...clis, "claude", "codex"];` in the helper. The same test command exited 1,
+with three failures: agy-only selection, mixed selection and shared-cli
+deduplication. The missing-fact refusal still passed. The helper was restored
+byte for byte; its restored SHA-256 is
+`fc9c5d2c5ad267eaac586f5caa0fa12c02d93b9e6cfe6972d815c4ed3754d22f`.
+The restored run again exited 0 with `4 pass`, `0 fail`.
+
+### Final verification
+
+| Command | Exit | Key result |
+| --- | --- | --- |
+| `DEMERZEL_RADIANT_ROOT=/Users/fael/workspaces/github/faelplg/radiant bun run check` | 0 | Strict typecheck, 246 core tests with git/Bun only, 541 herdr/CLI/Radiant tests, zero failures. Includes the four new pure tests. |
+| `DEMERZEL_RADIANT_ROOT=/Users/fael/workspaces/github/faelplg/radiant bun run scenario:herdr` | 0 | herdr 0.9.5, 33/33 checks, `ownerSessionsTouched: false`, `sessionDirRemoved: true`; isolated socket-authorized run. |
+| `env -u DEMERZEL_RADIANT_ROOT bun run scenario:herdr` | 1, expected | `Set DEMERZEL_RADIANT_ROOT to the clean pinned Radiant checkout.` No TypeError and no server started. |
+| `bun run typecheck` | 0 | `tsc --noEmit` |
+| `git diff --check 4970434` | 0 | No whitespace errors. |
+| Section 11 exact frozen-path `git diff --exit-code 4970434 -- ...`, including `docs/project/contracts` | 1, expected inherited diff | Only TC-0006's contract revision 9 differs, already merged from main. See the separate note below. |
+| Same frozen-path list with only `docs/project/contracts` excluded | 0 | All other frozen paths have an empty diff. |
+| Section 11 harness/effort `grep -rnE` in `src/herdr/` | 1, expected | No matches. |
+| Section 11 private-path `grep -rnE` in `src/` and `test/herdr/fixtures/agy/` | 1, expected | No matches. |
+| `bun .github/scripts/architecture-drift.ts 4970434 HEAD` | 0 | `PASS: no mapped-source drift (unmapped change or architecture updated).` Committed revisions only. |
+
+The frozen-path check's contract diff belongs to the revision 9 amendment brought
+by the already committed merge of main: `65 insertions`, `14 deletions` relative
+to `4970434`. The rest of the exact frozen-path list printed earlier in this
+record has an empty diff. `git diff HEAD -- docs/project/contracts AGENTS.md`
+is empty: this round changed neither the contract nor AGENTS.md.
+
+The smoke runner was not executed. The version probe change is verified by its
+pure helper tests and the strict typecheck; no real harness was started. The
+scenario used its own isolated dz-test server outside the socket-restricted
+sandbox, with disposable HOME/config, every agent start refused by its shim,
+and `ownerSessionsTouched: false`. No session `lab`, owner guard tooling,
+Radiant checkout, PR thread, dependency or source file under src/ was changed.
