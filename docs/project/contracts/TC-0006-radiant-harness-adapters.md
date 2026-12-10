@@ -2,7 +2,16 @@
 
 **Contract ID:** `TC-0006`\
 **Template version:** `0.4`\
-**Contract revision:** 9, 2026-12-09. Revision 9, approved by the owner
+**Contract revision:** 10, 2026-12-10. Revision 10, approved by the owner
+on 2026-12-10 after a Copilot thread on PR #97 (section 18, decision 12),
+records `settingsSha256`, the SHA-256 of the settings file the launch
+wrote, beside `hooksSha256` in the same `onPreparation` call, and `checkGuard`
+compares it at launch and at `resume` (G2, K4, P1), so a settings file
+replaced by a valid but weaker object, an empty deny list for example,
+fails the guard check as a changed `hooks.json` does. It also lets the
+unit 2 fix round change the Spec 2.5 sentences that state the recorded
+agy data, the callback patch and `checkGuard`. It changes neither the
+split, the other outputs nor the acceptance criteria. Revision 9, approved by the owner
 on 2026-12-09 after the unit 2 independent critique of PR #97 (section
 18, decision 11), closes two gaps that the Build implemented as written
 and that Copilot and the critic confirmed: a repeated `onPreparation` key
@@ -337,7 +346,7 @@ gap in Spec 0.21, once output 1 writes it, is `HOLD`, not a Build decision.
 ### Paths allowed to change
 
 ```text
-docs/project/SPEC.md                (output 1; and the revision 9 sentences of section 15 in the unit 2 fix round)
+docs/project/SPEC.md                (output 1; and the revision 9 and 10 sentences of section 15 in the unit 2 fix rounds)
 docs/project/PLAN.md                (output 1 only)
 src/herdr/
 src/radiant/catalog.ts
@@ -738,12 +747,13 @@ preparation"), decisions O1 and 9:
   `.agents/tecbot-guard.json` with `autoApprove`; `git status --porcelain
   -- .agents` is empty. On success it returns `{ ok: true; hooksSha256 }`.
   Git runs through `src/core/git.ts`; no new process site is added.
-- [ ] K4. `checkGuard({ worktree, guardDir, hooksSha256, autoApprove, settingsFile })`
+- [ ] K4. `checkGuard({ worktree, guardDir, hooksSha256, autoApprove, settingsFile, settingsSha256 })`
   checks, read only, each file by `lstat` so a symlink fails:
   `<worktree>/.agents` is a real directory; `hooks.json` is a regular file
   whose SHA-256 is `hooksSha256`; `tecbot-guard.json` is a regular file
   holding exactly the K1 content for `autoApprove`; `settingsFile` is a
-  regular file holding a JSON object with no `tecbot` key; and
+  regular file whose SHA-256 is `settingsSha256` (revision 10), holding a
+  JSON object with no `tecbot` key; and
   `<guardDir>/agy-guard.py` is still an executable regular file. It
   returns the first failure with the file it names.
 - [ ] K5. One source for each piece. The guard's own files
@@ -946,8 +956,10 @@ agy launch (unit 2, output 3; Spec 2.5), for any harness whose `cli` is
   task. The settings path is per task, so two agy units never share it.
 - [ ] G2. `launch`, before any herdr call, runs `writeAgySettings` with the
   recorded values, then `installGuard`, then calls
-  `onPreparation({ hooksSha256 })` (output 4), so the core has written
-  `record.preparation.hooksSha256` to disk before any later step. A
+  `onPreparation({ hooksSha256, settingsSha256 })` (output 4), with
+  `settingsSha256` the SHA-256 of the bytes `writeAgySettings` wrote
+  (revision 10), so the core has written both to `record.preparation` on
+  disk before any later step. A
   `launch` called without the callback refuses an agy launch with no herdr
   call, since its guard could not be checked at `resume`.
 - [ ] G3. Then `launch` runs `checkGuard`. This is what "guard installed"
@@ -995,10 +1007,11 @@ Postcondition and resume (unit 2, outputs 3 and 4; Spec 2.5):
 - [ ] P1. `verifyLaunch` decides from `check.preparation`, never from the
   harness name or the facts, using the `cli` that G0 records for every new
   task: `cli: "claude"` runs the Claude Code postcondition; `cli: "agy"`
-  runs `checkGuard` with the recorded values, `hooksSha256` included, read
-  only, so a request sent later by `resume` still meets the guard; an agy
-  preparation without `hooksSha256` (a launch stopped before the callback)
-  fails the check with that reason, never passes; any other `cli` passes
+  runs `checkGuard` with the recorded values, `hooksSha256` and
+  `settingsSha256` included, read only, so a request sent later by
+  `resume` still meets the guard and the settings it launched with; an agy
+  preparation without `hooksSha256` or `settingsSha256` (a launch stopped
+  before the callback) fails the check with that reason, never passes; any other `cli` passes
   with no call.
 - [ ] P2. A task recorded before revision 0.21 has no `cli` in its
   preparation: it gets the Claude Code postcondition exactly when its
@@ -1401,8 +1414,10 @@ report carries the links to the green runs on its Build PR.
   backend's own environment holds `TECBOT_AGY_AUTO_APPROVE=1` and
   `TECBOT_AGY_ALLOWLIST=/elsewhere`; the tab gets `HOME` equal to the
   recorded `home`, also when the backend's own environment and the fake
-  herdr server hold another `HOME` (revision 9); `record.preparation.hooksSha256` is on
-  disk before the tab, through `onPreparation`.
+  herdr server hold another `HOME` (revision 9); `record.preparation.hooksSha256`
+  and `record.preparation.settingsSha256`, the SHA-256 of the written
+  settings file's bytes, are on disk before the tab, through one
+  `onPreparation` call (revision 10).
 - G7: each failure of K2, K3 and K4 during a dispatch: `launch-failed`,
   exit `1`, no herdr effect call.
 - Output 4: the core's `onPreparation` merges new keys, refuses a repeated
@@ -1414,8 +1429,8 @@ report carries the links to the green runs on its Build PR.
   its returned preparation after `prepare`, a top-level key and a nested
   array or object, leaves the record unchanged in memory and on disk
   (revision 9); an agy `launch` without the callback refuses with no herdr
-  call; `resume` of an agy task whose preparation lacks `hooksSha256` goes
-  to `launch-failed`, request not sent.
+  call; `resume` of an agy task whose preparation lacks `hooksSha256` or
+  `settingsSha256` goes to `launch-failed`, request not sent.
 - C1: a configured `env` naming `PATH`, `HOME` or any of the five guard
   variables is `config-invalid`.
 - M1 to M4: a unit with role `radiant-grill` (`read` at the pin) gets
@@ -1436,8 +1451,10 @@ report carries the links to the green runs on its Build PR.
 - E1 to E3: effort applied for `claude` and `codex` from the adapter lists
   read at the pin; omitted for agy with its reason; never on the agy argv.
 - P1 to P3: `resume` of an agy task with the guard present (sent), with
-  `hooks.json` or `tecbot-guard.json` removed or changed, and with the
-  guard script missing (`launch-failed`, not sent); legacy Claude Code and
+  `hooks.json` or `tecbot-guard.json` removed or changed, with the
+  settings file removed or rewritten as a valid JSON object with no
+  `tecbot` key and a weaker deny list (revision 10), and with the guard
+  script missing (`launch-failed`, not sent, the reason naming the file); legacy Claude Code and
   Codex task fixtures without `cli` (postcondition, and no call).
 - G9: `close --discard-worktree` of an agy task with `.agents/` present
   removes the worktree, exit `0`.
@@ -1475,6 +1492,8 @@ Unit 2:
   the recorded `autoApprove`, or a guard variable left out of the tab env
   (G4);
 - `checkGuard` skipped at launch or at resume (G3, P3);
+- the settings file's SHA-256 not compared, or not recorded through
+  `onPreparation` (K4, G2, revision 10);
 - `tecbot-guard.json` written `true` without `auto_approve_allowlist`
   (C1);
 - `PATH` empty producing a trailing `:` (G4);
@@ -1494,9 +1513,11 @@ Unit 2:
   `hooks.json` and `tecbot-guard.json` of one test run against F2 and F3.
 - Unit 2: reopen a task recorded by an agy dispatch and check `preparation`
   against G1 and M3, with `hooksSha256` equal to the SHA-256 of the
-  worktree's `.agents/hooks.json`, and `created` and `backend_ids` against
+  worktree's `.agents/hooks.json` and `settingsSha256` equal to the SHA-256
+  of `settingsFile` (revision 10), and `created` and `backend_ids` against
   Spec 2.5; then reopen the record of an agy dispatch stopped by the fake
-  herdr at `tab create` and check that `hooksSha256` is already there.
+  herdr at `tab create` and check that `hooksSha256` and `settingsSha256`
+  are already there.
 - Reopen Spec 0.21, Plan 0.16 and the architecture README against output 1
   and A1 to A3.
 - `git diff --stat <entry commit>` and `git status --porcelain`: no change
@@ -1657,7 +1678,11 @@ The agent may:
   change the Spec 2.4 and 2.5 sentences and the `README.md` sentence that
   state the output 4 callback, the C1 reserved names and the G4 tab
   environment, so they match revision 9, without a new Spec revision
-  number.
+  number;
+- in the unit 2 fix round after revision 10, change the Spec 2.5
+  sentences that state the recorded agy data, the `onPreparation` patch
+  and `checkGuard`, so they match revision 10, without a new Spec
+  revision number.
 
 The agent may not, without HOLD:
 
@@ -1826,6 +1851,17 @@ From the owner's own text in the issues and on the Tecbot cards
     from the herdr server. **Contract impact:** output 4, C1, G1, G4, the
     section 11 focused verification of output 4, G4 and C1, and the
     section 15 change budget.
+
+12. **2026-12-10, revision 10 (this session):** a Copilot thread on PR #97
+    (`src/herdr/backend.ts:415`) found that `checkGuard` checked only the
+    settings file's shape, so a valid but weaker file passed `resume`.
+    Asked whether to amend and fix it before the merge or leave it to a
+    follow-up issue, the owner chose "Amend and fix now". The settings
+    file gets the same digest check as `hooks.json`, and the fix round
+    runs on Codex with `gpt-6.2-sol`, as decision 11 set. **Contract
+    impact:** G2, K4, P1, the section 11 focused verification, mutation
+    and readback, the section 4 Spec path note and the section 15 change
+    budget.
 
 ### Critique of revision 3
 
