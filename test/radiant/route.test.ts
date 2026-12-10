@@ -26,7 +26,7 @@ function input(overrides: Partial<RouteInput> = {}): RouteInput {
     roleDefault: "standard",
     order: ORDER,
     adapters,
-    supports: () => true,
+    supports: () => ({ ok: true }),
     ...overrides,
   };
 }
@@ -65,7 +65,7 @@ describe("the routing function, in memory", () => {
   // adapter, is discarded and the next one is tried. Fails if the first
   // candidate wins regardless.
   test("backend support and adapter", () => {
-    const r = route(input({ supports: (h) => h !== "claude-code", candidates: [{ harness: "claude-code", capability: null, effort: null }, { harness: "codex", capability: null, effort: null }] }));
+    const r = route(input({ supports: (h) => h !== "claude-code" ? { ok: true } : { ok: false, reason: "unsupported" }, candidates: [{ harness: "claude-code", capability: null, effort: null }, { harness: "codex", capability: null, effort: null }] }));
     expect(r).toMatchObject({ ok: true, harness: "codex" });
     expect(route(input({ candidates: [{ harness: "nenhum", capability: null, effort: null }] }))).toMatchObject({ ok: false, hold: false });
   });

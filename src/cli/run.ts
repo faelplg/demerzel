@@ -32,26 +32,35 @@ export async function runCommand(argv: readonly string[], env: Env, cwd: string)
     return render(2, envelope, parsed.json);
   }
   const p = parsed.parsed;
+  const invalidHerdr = (message: string) => render(2, refusalEnvelope(p.command, "config-invalid", message, "Fix the herdr block of the Demerzel configuration and run again."), p.json);
   if (p.command === "doctor") {
+    // Doctor retains its diagnostic behavior for existing configuration errors,
+    // but launch-block refusals apply to every command before any probe.
+    let config: ReturnType<typeof loadConfig> | null = null;
+    try { config = loadConfig(env); } catch { /* Doctor diagnoses the unavailable config directory. */ }
+    if (config?.ok && config.config.herdr !== null && Object.hasOwn(config.config.herdr, "launch")) {
+      const launch = parseHerdrConfig({ launch: config.config.herdr["launch"] });
+      if (!launch.ok) return invalidHerdr(launch.message);
+    }
     const outcome = await doctor(cwd, env);
     return render(outcome.code, outcome.envelope, p.json);
   }
   const config = loadConfig(env);
   if (!config.ok) return render(2, refusalEnvelope(p.command, "config-invalid", config.message, "Fix the Demerzel configuration and run again."), p.json);
   const herdr = parseHerdrConfig(config.config.herdr);
-  if (!herdr.ok) return render(2, refusalEnvelope(p.command, "config-invalid", herdr.message, "Fix the herdr block of the Demerzel configuration and run again."), p.json);
-  const ctx = { cwd, env, backend: new HerdrBackend(env, herdr.config) };
+  if (!herdr.ok) return invalidHerdr(herdr.message);
+  if (p.command === "dispatch") {
+    const prepared = prepareDispatch({ unitId: p.unitId, rule: p.rule, base: p.base, humanApproved: p.humanApproved }, { cwd, env, backendFactory: (facts) => new HerdrBackend(env, herdr.config, facts), config: config.config });
+    const outcome = prepared.ok ? await dispatch({ task: prepared.task, humanApproved: p.humanApproved }, { cwd, env, backend: prepared.backend }) : prepared.outcome;
+    return render(outcome.code, outcome.envelope, p.json);
+  }
+  const ctx = { cwd, env, backend: new HerdrBackend(env, herdr.config, { harnesses: new Map(), access: new Map() }) };
 
   let outcome;
   switch (p.command) {
     case "units":
       outcome = await units(p.contract, ctx);
       break;
-    case "dispatch": {
-      const prepared = prepareDispatch({ unitId: p.unitId, rule: p.rule, base: p.base, humanApproved: p.humanApproved }, { ...ctx, config: config.config });
-      outcome = prepared.ok ? await dispatch({ task: prepared.task, humanApproved: p.humanApproved }, ctx) : prepared.outcome;
-      break;
-    }
     case "resume":
       outcome = await resume(p.id, ctx);
       break;

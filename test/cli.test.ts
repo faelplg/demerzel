@@ -1,3 +1,4 @@
+import { launchFacts } from "./herdr/helpers/facts.ts";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -145,7 +146,7 @@ describe("the five commands over the herdr backend (H11, H12)", () => {
   });
   afterEach(() => sb.cleanup());
 
-  const backend = () => new HerdrBackend(fake.env, { session: "dz-test" }, { postconditionWaitMs: 200 });
+  const backend = () => new HerdrBackend(fake.env, { session: "dz-test" }, launchFacts(), { postconditionWaitMs: 200 });
   const launched = (overrides: Record<string, unknown> = {}) =>
     dispatch({ task: task(overrides), humanApproved: false }, { cwd: sb.repo, env: fake.env, backend: backend(), lockIntervalMs: 10 });
   const cli = (args: string[]) => run(args, fake.env, sb.repo);

@@ -1,8 +1,16 @@
 import { beforeAll, expect, test } from "bun:test";
+import { existsSync, readdirSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { API } from "typescript/unstable/async";
-import { SyntaxKind, type Node, type SourceFile } from "typescript/unstable/ast";
-import { isBinaryExpression, isCallExpression, isIdentifier, isParenthesizedExpression, isPropertyAssignment, isStringLiteral, isStringLiteralLikeNode, isTemplateExpression } from "typescript/unstable/ast/is";
+import { SyntaxKind, type Expression, type Node, type SourceFile } from "typescript/unstable/ast";
+import {
+  isBinaryExpression, isCallExpression, isComputedPropertyName, isElementAccessExpression,
+  isIdentifier, isObjectLiteralExpression, isParenthesizedExpression, isPropertyAccessExpression,
+  isPropertyAssignment, isSpreadAssignment, isStringLiteral, isStringLiteralLikeNode,
+  isTemplateExpression, isTemplateLiteralToken,
+} from "typescript/unstable/ast/is";
+import { readCatalog } from "../../src/radiant/catalog.ts";
+import { radiantRoot } from "./helpers/fixture.ts";
 
 const root = resolve(import.meta.dir, "../..");
 const sources: SourceFile[] = [];
@@ -32,8 +40,8 @@ beforeAll(async () => {
   }
 });
 
-function visitSources(visit: (node: Node, source: SourceFile) => void): void {
-  for (const source of sources) {
+function visitSources(visit: (node: Node, source: SourceFile) => void, files = sources): void {
+  for (const source of files) {
     const walk = (node: Node): void => {
       visit(node, source);
       node.forEachChild(walk);
@@ -130,6 +138,57 @@ test("AC4 detects Portuguese helper arguments, redaction markers and split text"
     `${fixturePath}:8: "proximo passo"`,
     `${fixturePath}:9: "ARQUIVO"`,
   ]);
+});
+
+// Protects H5. Fails if herdr uses an adapter or effort key, a non-cli adapter
+// literal, or an equality or inequality comparison with a harness property.
+test("herdr contains cli branches without adapter names or effort lists", () => {
+  const radiant = radiantRoot();
+  const adapters = join(radiant, "adapters");
+  const names = readdirSync(adapters).filter((name) => existsSync(join(adapters, name, "provides.json")));
+  const result = readCatalog(radiant, names);
+  if (!result.ok) throw new Error(result.failure.message);
+
+  const facts = [...result.catalog.facts.harnesses.values()];
+  const cli = new Set(facts.map((fact) => fact.cli));
+  const efforts = facts.flatMap((fact) => fact.efforts);
+  const forbiddenLiterals = new Set([...names.filter((name) => !cli.has(name)), ...efforts]);
+  const forbiddenKeys = new Set([...names, ...efforts]);
+  const comparisons = new Set([
+    SyntaxKind.EqualsEqualsEqualsToken, SyntaxKind.ExclamationEqualsEqualsToken,
+    SyntaxKind.EqualsEqualsToken, SyntaxKind.ExclamationEqualsToken,
+  ]);
+  const isHarness = (expression: Expression): boolean => {
+    while (isParenthesizedExpression(expression)) expression = expression.expression;
+    return (isPropertyAccessExpression(expression) && expression.name.text === "harness")
+      || (isElementAccessExpression(expression) && isStringLiteralLikeNode(expression.argumentExpression)
+        && expression.argumentExpression.text === "harness");
+  };
+  const files = sources.filter((source) => relative(root, source.fileName).startsWith("src/herdr/"));
+  expect(files.length).toBeGreaterThan(0);
+  visitSources((node, source) => {
+    const location = (at: Node) => {
+      const line = source.getLineAndCharacterOfPosition(at.getStart(source)).line + 1;
+      return `${relative(root, source.fileName)}:${line}`;
+    };
+    if (isObjectLiteralExpression(node)) {
+      for (const property of node.properties) {
+        if (isSpreadAssignment(property)) continue;
+        const name = property.name;
+        const key = isComputedPropertyName(name) ? name.expression : name;
+        if (isComputedPropertyName(name) && !isStringLiteralLikeNode(key)) continue;
+        if (isIdentifier(key) || isStringLiteralLikeNode(key)) {
+          expect(forbiddenKeys.has(key.text), `${location(key)} key ${key.text}`).toBe(false);
+        }
+      }
+    }
+    if (isStringLiteralLikeNode(node) || isTemplateLiteralToken(node)) {
+      expect(forbiddenLiterals.has(node.text), `${location(node)} literal ${node.text}`).toBe(false);
+    }
+    if (isBinaryExpression(node) && comparisons.has(node.operatorToken.kind)) {
+      expect(isHarness(node.left) || isHarness(node.right), `${location(node)} harness comparison`).toBe(false);
+    }
+  }, files);
 });
 
 // Protects the refusal codes of origin/main at 3298791. Fails if a producer

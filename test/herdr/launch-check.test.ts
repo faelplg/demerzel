@@ -1,3 +1,4 @@
+import { launchFacts } from "./helpers/facts.ts";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -24,7 +25,7 @@ beforeEach(() => {
 afterEach(() => sb.cleanup());
 
 const ID = "TC-0099.1";
-const backend = () => new HerdrBackend(fake.env, { session: null }, { postconditionWaitMs: 200 });
+const backend = () => new HerdrBackend(fake.env, { session: null }, launchFacts(), { postconditionWaitMs: 200 });
 const ctx = () => ({ cwd: sb.repo, env: fake.env, backend: backend(), lockIntervalMs: 10, waitIntervalMs: 5 });
 const claude = () => task({ harness: "claude-code", model: "claude-sonnet-5-5", effort: "low" });
 const inWorktree = (r: TaskRecord, ...args: string[]) => {
@@ -61,7 +62,11 @@ describe("the launch check at resume, Claude Code (P1, P3)", () => {
     expect(r.code).toBe(0);
     expect(prompts(from)).toHaveLength(1);
     const reads = fake.calls().slice(from).map((c) => c.slice(0, 2).join(" "));
-    expect(reads.indexOf("agent get")).toBeLessThan(reads.indexOf("agent prompt"));
+    const checked = reads.indexOf("agent get");
+    const prompted = reads.indexOf("agent prompt");
+    expect(checked).toBeGreaterThanOrEqual(0);
+    expect(prompted).toBeGreaterThanOrEqual(0);
+    expect(checked).toBeLessThan(prompted);
   });
 
   // Each change happens after the launch was checked and before resume:
@@ -127,7 +132,7 @@ describe("the launch check at resume, Codex (P1)", () => {
     await blockedThenFreed(task());
     const be = backend();
     const from = fake.calls().length;
-    const r = await be.verifyLaunch({ agentName: record().agent_name, harness: "codex", branch: record().branch, baseCommit: record().base.commit, worktreePath: record().worktree, mainCheckout: sb.repo });
+    const r = await be.verifyLaunch({ agentName: record().agent_name, harness: "codex", preparation: record().preparation, branch: record().branch, baseCommit: record().base.commit, worktreePath: record().worktree, mainCheckout: sb.repo });
     expect(r).toEqual({ ok: true });
     expect(fake.calls().length).toBe(from);
     const sent = await resume(ID, ctx());

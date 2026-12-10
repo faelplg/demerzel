@@ -5,6 +5,9 @@ import { git } from "../core/git.ts";
 import type { BackendIds, Created } from "../core/types.ts";
 import { resolveWorkspace } from "../core/workspace.ts";
 import { findTab } from "../core/tab.ts";
+import { join } from "node:path";
+import { writeAgySettings, installGuard, checkGuard } from "./agy/index.ts";
+import { guardEnvironment } from "./agy/policy.ts";
 import type { HerdrConfig } from "./config.ts";
 import { field, Herdr, ident, text } from "./run.ts";
 
@@ -12,11 +15,9 @@ import { field, Herdr, ident, text } from "./run.ts";
 
 const MINIMUM = "0.9.0";
 
-// Spec 2.5: only effort levels already checked on the installed CLI.
-const KIND: Record<string, string> = { "claude-code": "claude", codex: "codex" };
-const EFFORT: Record<string, readonly string[]> = {
-  "claude-code": ["low", "medium", "high", "xhigh", "max"],
-  codex: ["minimal", "low", "medium", "high", "xhigh"],
+export type LaunchFacts = {
+  harnesses: ReadonlyMap<string, { cli: string; efforts: readonly string[] }>;
+  access: ReadonlyMap<string, "read" | "write">;
 };
 const AGENT_STATUS = new Set<SnapshotAgentStatus>(["working", "blocked", "idle", "done", "unknown"]);
 // Spec 2.5: every agent the Demerzel launches is named `dz-` plus 16 hex.
@@ -93,6 +94,7 @@ export class HerdrBackend implements Backend {
   constructor(
     private env: Env,
     private config: HerdrConfig,
+    private facts: LaunchFacts,
     private options: HerdrOptions = {},
   ) {
     this.herdr = new Herdr(env, config.session);
@@ -100,8 +102,12 @@ export class HerdrBackend implements Backend {
 
   // Own keys only: a name such as constructor or __proto__ exists on every
   // object and is not a harness.
-  supportsHarness(harness: string): boolean {
-    return Object.hasOwn(KIND, harness);
+  harnessSupport(harness: string): CheckOutcome {
+    const fact = this.facts.harnesses.get(harness);
+    if (fact === undefined) return { ok: false, reason: `no adapter launch facts for ${harness}` };
+    if (!["claude", "codex", "agy"].includes(fact.cli)) return { ok: false, reason: `${harness} uses cli ${fact.cli}, which the herdr backend cannot launch` };
+    if (fact.cli === "agy" && this.config.launch?.agy === undefined) return { ok: false, reason: `${harness} uses cli agy, which needs herdr.launch.agy in the Demerzel configuration` };
+    return { ok: true };
   }
 
   async probe(): Promise<Probe> {
@@ -223,14 +229,29 @@ export class HerdrBackend implements Backend {
   }
 
   prepare(plan: LaunchPlan): Preparation {
-    const allowed = Object.hasOwn(EFFORT, plan.harness) ? (EFFORT[plan.harness] ?? []) : [];
-    const effort =
-      plan.effort === null
-        ? { applied: null, omittedReason: null }
-        : allowed.includes(plan.effort)
-          ? { applied: plan.effort, omittedReason: null }
-          : { applied: null, omittedReason: `effort level ${plan.effort} has not been verified for ${plan.harness}; verified: ${allowed.join(", ")}` };
-    const data: Record<string, unknown> = plan.harness === "claude-code" ? { worktreeName: plan.agentName, settings: hookSettings(plan) } : {};
+    const fact = this.facts.harnesses.get(plan.harness);
+    const cli = fact?.cli;
+    const allowed = fact?.efforts ?? [];
+    const effort = plan.effort === null
+      ? { applied: null, omittedReason: null }
+      : !allowed.includes(plan.effort)
+        ? { applied: null, omittedReason: `effort ${plan.effort} is not in the adapter efforts of ${plan.harness} (${allowed.join(", ") || "none"})` }
+        : cli === "agy"
+          ? { applied: null, omittedReason: "cli agy takes no effort flag" }
+          : { applied: plan.effort, omittedReason: null };
+    const data: Record<string, unknown> = cli === "claude" ? { cli, worktreeName: plan.agentName, settings: hookSettings(plan) } : { cli };
+    if (cli === "agy") {
+      const config = this.config.launch?.agy;
+      if (config !== undefined) {
+        const autoApprove = config.auto_approve_allowlist ?? false;
+        const home = this.env["HOME"] ?? "";
+        const tabEnv: Record<string, string> = { ...config.env, HOME: home, [guardEnvironment.autoApprove]: autoApprove ? "1" : "0" };
+        for (const name of guardEnvironment.cleared) tabEnv[name] = "";
+        if (config.path_prepend?.length) tabEnv["PATH"] = [...config.path_prepend, ...(this.env["PATH"] ? [this.env["PATH"]] : [])].join(":");
+        const access = this.facts.access.get(plan.role) ?? null;
+        Object.assign(data, { settingsFile: join(plan.logDir, "agy-settings.json"), guardDir: config.guard_dir, autoApprove, trustedWorkspaces: config.trusted_workspaces ?? [], home, access, mode: access === "write" ? null : "plan", tabEnv: Object.keys(tabEnv).sort().map((name) => `${name}=${tabEnv[name]}`) });
+      }
+    }
     return { effort, data };
   }
 
@@ -238,9 +259,10 @@ export class HerdrBackend implements Backend {
     const effort = preparation.effort.applied;
     // Spec 2.5: Codex skips its startup update check in the sessions
     // Demerzel opens, so a pending update never stops the launch.
-    if (plan.harness === "codex") {
+    if (preparation.data["cli"] === "codex") {
       return ["-c", "check_for_update_on_startup=false", "--model", plan.model, ...(effort === null ? [] : ["-c", `model_reasoning_effort=${effort}`])];
     }
+    if (preparation.data["cli"] === "agy") return ["--settings", String(preparation.data["settingsFile"]), ...(preparation.data["mode"] === "plan" ? ["--mode", "plan"] : []), "--model", plan.model];
     return ["--model", plan.model, ...(effort === null ? [] : ["--effort", effort])];
   }
 
@@ -282,10 +304,23 @@ export class HerdrBackend implements Backend {
     }
   }
 
-  async launch(plan: LaunchPlan, preparation: Preparation, onCreated: (resource: Created) => void): Promise<LaunchOutcome> {
+  async launch(plan: LaunchPlan, preparation: Preparation, onCreated: (resource: Created) => void, onPreparation?: (patch: Record<string, unknown>) => void): Promise<LaunchOutcome> {
     const ids: BackendIds = { workspace: plan.projectWorkspace.id, tab: null, pane: null };
-    const kind = Object.hasOwn(KIND, plan.harness) ? KIND[plan.harness] : undefined;
-    if (kind === undefined) return { kind: "failed", reason: `the herdr backend cannot launch harness: ${plan.harness}`, ids };
+    const support = this.harnessSupport(plan.harness);
+    if (!support.ok) return { kind: "failed", reason: support.reason, ids };
+    const kind = preparation.data["cli"] as string;
+    if (kind === "agy") {
+      if (onPreparation === undefined) return { kind: "failed", reason: "agy launch needs onPreparation before any herdr call", ids };
+      const d = preparation.data;
+      const settings = writeAgySettings({ file: d["settingsFile"] as string, worktree: plan.worktreePath, home: d["home"] as string, trustedWorkspaces: d["trustedWorkspaces"] as string[] });
+      if (!settings.ok) return { kind: "failed", reason: `agy settings: ${settings.message}`, ids };
+      const installed = installGuard({ worktree: plan.worktreePath, guardDir: d["guardDir"] as string, autoApprove: d["autoApprove"] as boolean, env: this.env });
+      if (!installed.ok) return { kind: "failed", reason: `agy ${installed.step}: ${installed.message}`, ids };
+      const digests = { hooksSha256: installed.hooksSha256, settingsSha256: settings.settingsSha256 };
+      onPreparation(digests);
+      const checked = await this.verifyLaunch({ ...plan, preparation: { ...d, ...digests } });
+      if (!checked.ok) return { kind: "failed", reason: checked.reason, ids };
+    }
 
     // A resource enters the registry once, and only when it is confirmed.
     const reported = new Set<string>();
@@ -329,8 +364,8 @@ export class HerdrBackend implements Backend {
 
     // Codex: the session opens in the worktree the core created and
     // prepared (Spec 2.5, revision 0.15).
-    if (plan.harness === "codex") {
-      const created = this.create(["tab", "create", "--workspace", plan.projectWorkspace.id, "--cwd", plan.worktreePath, "--label", plan.label, "--no-focus"]);
+    if (kind === "codex" || kind === "agy") {
+      const created = this.create(["tab", "create", "--workspace", plan.projectWorkspace.id, "--cwd", plan.worktreePath, "--label", plan.label, "--no-focus", ...(kind === "agy" ? (preparation.data["tabEnv"] as string[]).flatMap((pair) => ["--env", pair]) : [])]);
       if (!created.ok) return failed(created.reason);
       const session = reportSession(created.result);
       if (session.pane === null) return failed(`herdr tab create: ${session.reason}`);
@@ -362,7 +397,7 @@ export class HerdrBackend implements Backend {
     // startup, so resume never sends to a worktree nobody checked. At launch
     // a failed read of the agent is one more reason the launch failed.
     report({ kind: "agent", name: plan.agentName });
-    const { problems } = await this.postcondition(plan);
+    const { problems } = await this.postcondition({ ...plan, preparation: preparation.data });
     if (problems.length > 0) return failed(`Claude Code launch postcondition: ${problems.join("; ")}`);
     return { kind: started.kind, ids };
   }
@@ -372,7 +407,21 @@ export class HerdrBackend implements Backend {
   // without a call. A failed read of the agent is a backend failure, never a
   // mismatch, so resume refuses it without writing anything.
   async verifyLaunch(check: LaunchCheck): Promise<CheckOutcome> {
-    if (check.harness !== "claude-code") return { ok: true };
+    const d = check.preparation;
+    if (d["cli"] === "agy") {
+      if (typeof d["hooksSha256"] !== "string") return { ok: false, reason: "agy preparation is missing hooksSha256" };
+      if (typeof d["settingsSha256"] !== "string") return { ok: false, reason: "agy preparation is missing settingsSha256" };
+      const result = checkGuard({
+        worktree: check.worktreePath,
+        guardDir: d["guardDir"] as string,
+        autoApprove: d["autoApprove"] as boolean,
+        settingsFile: d["settingsFile"] as string,
+        hooksSha256: d["hooksSha256"],
+        settingsSha256: d["settingsSha256"],
+      });
+      return result.ok ? result : { ok: false, reason: `agy ${result.step}: ${result.message}` };
+    }
+    if (d["cli"] !== "claude" && !(d["cli"] === undefined && typeof d["worktreeName"] === "string")) return { ok: true };
     const { problems, error } = await this.postcondition(check);
     if (error !== null) throw error;
     return problems.length === 0 ? { ok: true } : { ok: false, reason: `Claude Code launch postcondition: ${problems.join("; ")}` };

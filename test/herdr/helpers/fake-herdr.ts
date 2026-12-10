@@ -4,7 +4,7 @@
 // State and behavior live in FAKE_HERDR_STATE. `worktree create` and the
 // Claude Code WorktreeCreate hook run for real, the hook through /bin/sh, so
 // branches and the shell quoting are proven against Git and a shell.
-import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, lstatSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
 type Agent = { name: string; kind: string; status: string; pane: string; workspace: string; tab: string; cwd: string; hookCwd?: string };
 type Workspace = { id: string; label: string };
@@ -196,6 +196,18 @@ if (group === "tab" && verb === "create") {
   const n = state.next++;
   const id = `w1:t${n}`;
   const tab: Tab = { id, tab: id, workspace, label: opt(rest, "--label") ?? "", cwd: opt(rest, "--cwd") ?? "", pane: `w1:p${n}` };
+  const observe = process.env["FAKE_HERDR_OBSERVE_LOG"];
+  if (observe) {
+    const regular = (file: string) => { try { return lstatSync(file).isFile(); } catch { return false; } };
+    const env = rest.flatMap((arg, i) => arg === "--env" ? [rest[i + 1]] : []);
+    const recordFile = process.env["FAKE_HERDR_RECORD"];
+    const record = recordFile && existsSync(recordFile) ? JSON.parse(readFileSync(recordFile, "utf8")) : null;
+    const settings = record?.preparation?.settingsFile ?? process.env["FAKE_HERDR_SETTINGS_FILE"] ?? "";
+    const clientHome = process.env["HOME"];
+    const serverHome = process.env["FAKE_HERDR_SERVER_HOME"] ?? clientHome;
+    const tabHome = env.find((pair) => pair?.startsWith("HOME="))?.slice("HOME=".length) ?? serverHome;
+    appendFileSync(observe, JSON.stringify({ env, clientHome, serverHome, tabHome, hooks: regular(`${tab.cwd}/.agents/hooks.json`), state: regular(`${tab.cwd}/.agents/tecbot-guard.json`), settings: regular(settings), hooksSha256: record?.preparation?.hooksSha256 ?? null, settingsSha256: record?.preparation?.settingsSha256 ?? null }) + "\n");
+  }
   state.tabs.push(tab);
   save();
   answerCreate(sessionResult(tab), "cli:tab:create");

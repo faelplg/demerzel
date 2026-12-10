@@ -70,8 +70,11 @@ for (const [origin, start] of Object.entries(origins)) {
       expect(r.envelope.tasks[0]?.request_sent).toBe(true);
       const calls = ops(be);
       expect(calls.filter((op) => op === "send")).toHaveLength(1);
-      expect(calls.indexOf("verifyLaunch")).toBeGreaterThan(-1);
-      expect(calls.indexOf("verifyLaunch")).toBeLessThan(calls.indexOf("send"));
+      const checked = calls.indexOf("verifyLaunch");
+      const sent = calls.indexOf("send");
+      expect(checked).toBeGreaterThanOrEqual(0);
+      expect(sent).toBeGreaterThanOrEqual(0);
+      expect(checked).toBeLessThan(sent);
       const events = record().history.map((h) => h.event);
       expect(events.lastIndexOf("send-started")).toBeGreaterThan(-1);
     });
@@ -137,6 +140,7 @@ describe("what the check compares", () => {
     expect(check).toEqual({
       agentName: r.agent_name,
       harness: "claude-code",
+      preparation: r.preparation,
       branch: r.branch,
       baseCommit: r.base.commit,
       worktreePath: r.worktree,

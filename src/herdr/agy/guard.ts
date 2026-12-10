@@ -32,8 +32,8 @@ function destination(file: string, directory = false): boolean {
   expectType(stat, directory);
   return true;
 }
-function settingsObject(file: string): void {
-  const data: unknown = JSON.parse(readFileSync(file, "utf8"));
+function settingsObject(bytes: Buffer): void {
+  const data: unknown = JSON.parse(bytes.toString("utf8"));
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("expected a JSON object");
   if (Object.keys(data).some(isTecbotKey)) throw new Error("tecbot-prefixed settings key");
 }
@@ -84,7 +84,7 @@ export function installGuard(input: { worktree: string; guardDir: string; autoAp
     return { ok: false, step, message: `${file}: ${error instanceof Error ? error.message : String(error)}` };
   }
 }
-export function checkGuard(input: { worktree: string; guardDir: string; hooksSha256: string; autoApprove: boolean; settingsFile: string }): GuardResult {
+export function checkGuard(input: { worktree: string; guardDir: string; hooksSha256: string; autoApprove: boolean; settingsFile: string; settingsSha256: string }): GuardResult {
   const directory = join(input.worktree, guardFiles.directory);
   let file = directory;
   try {
@@ -97,7 +97,9 @@ export function checkGuard(input: { worktree: string; guardDir: string; hooksSha
     if (readFileSync(file, "utf8") !== guardState(input.autoApprove)) throw new Error("guard state content changed");
     file = input.settingsFile;
     regular(file);
-    settingsObject(file);
+    const settings = readFileSync(file);
+    settingsObject(settings);
+    if (createHash("sha256").update(settings).digest("hex") !== input.settingsSha256) throw new Error("settings SHA-256 changed");
     file = join(input.guardDir, guardFiles.script);
     regular(file, true);
     return { ok: true };

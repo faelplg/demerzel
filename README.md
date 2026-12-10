@@ -10,7 +10,7 @@ and reads its report with `collect`.
 
 Today the tasks come from the units of a
 [Radiant](https://github.com/faelplg/radiant) Task Contract, the agents are
-Claude Code and Codex, and each session runs in [herdr](https://herdr.dev).
+Claude Code, Codex and agy, and each session runs in [herdr](https://herdr.dev).
 The core in `src/core/` knows none of Radiant; the Radiant integration in
 `src/radiant/` turns a unit into a task, and herdr sits behind Demerzel's own
 backend interface.
@@ -37,8 +37,9 @@ for the family boundary.
 - macOS or Linux
 - Bun 1.4.2 or newer, and git
 - herdr 0.9.0 or newer, with its server running
-- Claude Code and Codex installed and signed in, with the project's main
-  checkout trusted once in each
+- The selected CLI harness installed and signed in: Claude Code, Codex or
+  Antigravity CLI (`agy`), with the project checkout trusted as needed
+- For agy, the user-owned executable `agy-guard.py` and `hooks.json`
 - python3 3.9 or newer, for the Radiant validators
 - A Radiant checkout at the same commit as the consumer's pin in
   `.radiant.json`
@@ -69,7 +70,14 @@ Two user files configure it, both under `$XDG_CONFIG_HOME` (else `~/.config`):
   "schema": 1,
   "herdr": {
     "session": "lab",
-    "workspace_labels": { "/path/to/main-checkout": "custom-project-label" }
+    "workspace_labels": { "/path/to/main-checkout": "custom-project-label" },
+    "launch": { "agy": {
+      "guard_dir": "/absolute/path/to/user-guard",
+      "trusted_workspaces": ["/absolute/path/to/trusted-project"],
+      "auto_approve_allowlist": false,
+      "path_prepend": ["/absolute/path/to/compatible-shell-shim"],
+      "env": { "LC_ALL": "C" }
+    } }
   },
   "radiant": {
     "root": "/absolute/path/to/radiant",
@@ -82,6 +90,15 @@ Two user files configure it, both under `$XDG_CONFIG_HOME` (else `~/.config`):
 it, herdr uses its default session. Optional `herdr.workspace_labels` maps
 main checkout real paths to custom workspace labels. `branch_prefix` defaults
 to `radiant/`.
+
+`herdr.launch.agy` is required only for adapters whose `cli` is `agy`.
+Demerzel writes session-only settings outside the worktree and installs and
+checks the user's own guard before opening the tab. It copies `hooks.json` and
+never replaces `agy-guard.py` or the user's allowlist. Auto-approval defaults
+to off. The optional environment values appear in argv and the registry;
+keep secrets out of them. `HOME`, `PATH` and guard override names are reserved.
+Read roles start with exactly `--mode plan`; plan and return-file approvals
+can still require a human. Demerzel never answers permission prompts.
 
 `radiant/routing.json` holds the routing rules, in the format of Radiant's
 [routing](https://github.com/faelplg/radiant/blob/main/docs/routing.md). A rule
@@ -212,7 +229,7 @@ worktree of the project sees the same tasks as its main checkout.
 ```sh
 DEMERZEL_RADIANT_ROOT=<radiant-checkout-at-the-pin> bun run check
 bun run test:core          # the core suite with only git and bun on PATH
-bun run scenario:herdr     # against a real herdr server it starts and stops
+DEMERZEL_RADIANT_ROOT=<radiant-checkout-at-the-pin> bun run scenario:herdr  # isolated real server
 ```
 
 `bun run check` runs the typecheck, the core suite without python3, and the
@@ -220,9 +237,25 @@ herdr backend, CLI and Radiant integration tests. The integration tests need
 a clean Radiant checkout at the `radiant_revision` of `.radiant.json` and fail
 with what to do when it is missing. CI runs the same check on macOS and Linux.
 
-`DEMERZEL_SMOKE_REPO=<throwaway-repository> bun run smoke:herdr` launches real
-Claude Code and Codex sessions and spends model usage, so it stays out of the
-check.
+The manual smoke launches real harnesses and spends model usage, so it stays
+outside `check` and requires the owner present. Set `DEMERZEL_SMOKE_REPO` to a
+throwaway repository and `DEMERZEL_RADIANT_ROOT` to a clean Radiant checkout at
+the project's pin. Optional variables:
+
+- `DEMERZEL_SMOKE_HARNESSES`: comma-separated adapter names, default `codex,claude-code`.
+- `DEMERZEL_SMOKE_COUNT`: short launches per harness, default `5`; use `1` for manual agy runs.
+- `DEMERZEL_SMOKE_ROLE`: task role, default `radiant-dev`; use `radiant-grill` for a read role.
+- `DEMERZEL_SMOKE_CONFIG`: a JSON file whose `herdr` block carries `launch.agy`, required for an agy run.
+- `DEMERZEL_SMOKE_WAIT_MS`: wait timeout in milliseconds, default `900000`.
+
+For the agy-only smoke in TC-0006 section 11:
+
+```sh
+DEMERZEL_SMOKE_HARNESSES=agy DEMERZEL_SMOKE_COUNT=1 DEMERZEL_RADIANT_ROOT=<radiant> DEMERZEL_SMOKE_CONFIG=<config.json> DEMERZEL_SMOKE_REPO=<throwaway-repository> bun run smoke:herdr
+```
+
+Repeat with `DEMERZEL_SMOKE_ROLE=radiant-grill` for the read-role run. Version
+probes include herdr and only the selected adapters' cli executables.
 
 This repository is developed under Radiant: [AGENTS.md](AGENTS.md) has the
 local rules for agents, and the Task Contracts are in

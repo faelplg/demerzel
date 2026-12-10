@@ -101,7 +101,7 @@ describe("a dispatched unit (I3, I8, I11, readback)", () => {
     const be = backend(sb);
     const config = loadConfig(sb.env);
     if (!config.ok) throw new Error(config.message);
-    const prepared = prepareDispatch(request(), { cwd: sb.repo, env: sb.env, backend: be, config: config.config });
+    const prepared = prepareDispatch(request(), { cwd: sb.repo, env: sb.env, backendFactory: () => be, config: config.config });
     expect(prepared.ok).toBe(true);
     if (!prepared.ok) return;
     const moved = sb.commit("depois.txt", "x\n", "main anda depois da validação");

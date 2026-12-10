@@ -1,4 +1,6 @@
+import { launchFacts } from "./helpers/facts.ts";
 // Verification 7 of the Spec against the real herdr, TC-0002 section 11.
+// DEMERZEL_RADIANT_ROOT=<radiant-checkout-at-the-pin> bun run scenario:herdr
 // It starts its own herdr server in a session named dz-test-<random>, with a
 // minimal environment so no variable of the calling session reaches a pane;
 // keeps the Demerzel state and configuration in a temporary sandbox; and puts
@@ -60,10 +62,23 @@ mkdirSync(shim);
 // Every call is logged, one argument per line and a blank line after each
 // call, so the scenario can check what the backend asked herdr for.
 const callLog = join(sb.root, "herdr-calls.log");
+const guardLog = join(sb.root, "guard-before-tab.log");
 writeFileSync(
   join(shim, "herdr"),
   `#!/bin/sh
 for a in "$@"; do printf '%s\\n' "$a" >> ${JSON.stringify(callLog)}; done; printf '\\n' >> ${JSON.stringify(callLog)}
+tab_create=0
+for a in "$@"; do
+  [ "$prev" = "--cwd" ] && target_cwd="$a"
+  [ "$prev $a" = "tab create" ] && tab_create=1
+  prev="$a"
+done
+if [ "$tab_create" = 1 ]; then
+  if [ -f "$target_cwd/.agents/hooks.json" ] && [ -f "$target_cwd/.agents/tecbot-guard.json" ]; then
+    printf '%s:present\\n' "$target_cwd" >> ${JSON.stringify(guardLog)}
+  fi
+fi
+prev=
 for a in "$@"; do last2="$prev $a"; prev="$a"; case "$last2" in "agent start") printf '%s\\n' '{"error":{"code":"scenario_stop","message":"scenario refuses agent start"},"id":"cli:agent:start"}' >&2; exit 1;; esac; done
 exec ${JSON.stringify(realHerdr)} "$@"
 `,
@@ -78,7 +93,7 @@ const herdr = (...args: string[]) => {
   const out = p.stdout.toString().trim() || p.stderr.toString().trim();
   return { code: p.exitCode, json: out.startsWith("{") ? JSON.parse(out) : null };
 };
-const backend = new HerdrBackend(env, { session }, { postconditionWaitMs: 500 });
+const backend = new HerdrBackend(env, { session }, launchFacts(), { postconditionWaitMs: 500 });
 const ctx = (b: Backend = backend) => ({ cwd: sb.repo, env, backend: b, lockIntervalMs: 20 });
 const calls = (): string[][] => (existsSync(callLog) ? readFileSync(callLog, "utf8").split("\n\n").filter(Boolean).map((c) => c.split("\n").filter((l) => l !== "")) : []);
 const fx = prepareFixture(sb);
@@ -92,7 +107,7 @@ const record = (id: string): TaskRecord => JSON.parse(readFileSync(join(resolveP
 let server: ReturnType<typeof Bun.spawn> | null = null;
 try {
   const down = await backend.probe();
-  check("stopped session: unavailable with detail", !down.running && (down.detail ?? "").includes("parado"), down.detail);
+  check("stopped session: unavailable with detail", !down.running && (down.detail ?? "").includes("stopped"), down.detail);
 
   server = Bun.spawn([realHerdr, "--session", session, "server"], { env: serverEnv, stdout: "ignore", stderr: "ignore" });
   const deadline = Date.now() + 15_000;
@@ -113,8 +128,9 @@ try {
   if (typeof workspace !== "string" || typeof humanTab !== "string") throw new Error("workspace setup did not confirm IDs");
   const prepared = (r: TaskRecord) => {
     const events = r.history.map((h) => h.event);
+    const prepared = events.indexOf("prepared");
     const firstSession = r.history.findIndex((h) => h.event === "created" && h.detail?.["kind"] === "tab");
-    return existsSync(join(r.worktree, "prepared", "scenario.json")) && r.project_preparation?.outcome === "succeeded" && events.indexOf("prepared") !== -1 && events.indexOf("prepared") < firstSession;
+    return existsSync(join(r.worktree, "prepared", "scenario.json")) && r.project_preparation?.outcome === "succeeded" && prepared >= 0 && firstSession >= 0 && prepared < firstSession;
   };
   const records: TaskRecord[] = [];
   for (const [i, harness] of ["codex", "claude-code"].entries()) {
@@ -136,6 +152,27 @@ try {
   const failing = await dispatch({ task: task({ id: "PREP-FAIL", writes: ["failed/"], base: failingBase }), humanApproved: false }, ctx());
   const rf = record("PREP-FAIL");
   check("failed preparation has no backend session", failing.code === 1 && JSON.stringify(rf.created.map((c) => c.kind)) === JSON.stringify(["worktree"]) && !calls().some((c) => c.includes(`${rf.id} ${rf.agent_name}`)));
+  const guardDir = join(sb.root, "agy-guard");
+  mkdirSync(guardDir);
+  writeFileSync(join(guardDir, "agy-guard.py"), "#!/bin/sh\nexit 0\n");
+  chmodSync(join(guardDir, "agy-guard.py"), 0o755);
+  writeFileSync(join(guardDir, "hooks.json"), '{"hooks":{}}\n');
+  const agyBackend = new HerdrBackend(env, { session, launch: { agy: { guard_dir: guardDir, env: { LC_ALL: "C", SCENARIO: "isolated" } } } }, launchFacts());
+  const agyLaunch = await dispatch({ task: task({ id: "AGY", harness: "agy", writes: ["agy/"], base }), humanApproved: false }, ctx(agyBackend));
+  const agyRecord = record("AGY");
+  const agyTab = calls().find((c) => c.includes(`${agyRecord.id} ${agyRecord.agent_name}`));
+  const pairs = agyTab?.flatMap((a, i) => a === "--env" ? [agyTab[i + 1]] : []) ?? [];
+  check("agy repeated env accepted before refused agent start", agyLaunch.code === 1
+    && JSON.stringify(agyRecord.created.map((c) => c.kind)) === JSON.stringify(["worktree", "tab", "pane"])
+    && agyLaunch.envelope.tasks[0]?.backend_error?.includes("scenario_stop") === true
+    && pairs.includes("LC_ALL=C") && pairs.includes("SCENARIO=isolated")
+    && pairs.includes("TECBOT_AGY_AUTO_APPROVE=0") && pairs.includes("TECBOT_AGY_SETTINGS=")
+    && pairs.includes("TECBOT_AGY_ALLOWLIST=") && pairs.includes("TECBOT_AGY_INBOX=") && pairs.includes("TECBOT_AGY_GUARD_LOG=")
+    && typeof agyRecord.preparation["hooksSha256"] === "string"
+    && existsSync(join(agyRecord.worktree, ".agents/hooks.json"))
+    && readFileSync(guardLog, "utf8").split("\n").includes(`${agyRecord.worktree}:present`), { pairs, created: agyRecord.created });
+  check("agy tab uses the project workspace", (await backend.snapshot()).tabs.some((t) => t.id === agyRecord.backend_ids.tab && t.workspace === workspace));
+  check("agy tab closes and excluded guard permits discard", (await close({ id: "AGY", discardWorktree: true }, ctx(agyBackend))).code === 0 && !existsSync(agyRecord.worktree));
   const duplicate = herdr("workspace", "create", "--cwd", sb.repo, "--label", "project", "--no-focus").json?.result;
   const beforeAmbiguous = { tasks: sb.tasksSnapshot(), git: sb.gitState(), effects: effectCalls().length };
   const ambiguous = await dispatch({ task: task({ id: "AMBIGUOUS", base }), humanApproved: false }, ctx());
@@ -155,7 +192,7 @@ try {
     && !(await backend.snapshot()).tabs.some((t) => t.id === resumed.backend_ids.tab));
 
   const mapped = herdr("workspace", "create", "--cwd", sb.repo, "--label", "mapped-project", "--no-focus").json?.result;
-  const mappedBackend = new HerdrBackend(env, { session, workspace_labels: { [sb.repo]: "mapped-project" } });
+  const mappedBackend = new HerdrBackend(env, { session, workspace_labels: { [sb.repo]: "mapped-project" } }, launchFacts());
   const mappedLaunch = await dispatch({ task: task({ id: "MAPPED", writes: ["mapped/"], base }), humanApproved: false }, ctx(mappedBackend));
   // Protects: Z7 observes the created tab rather than trusting recorded routing.
   // Fails if creation failed, its label is wrong or it used the default workspace.
