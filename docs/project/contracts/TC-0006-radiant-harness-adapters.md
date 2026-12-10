@@ -2,7 +2,19 @@
 
 **Contract ID:** `TC-0006`\
 **Template version:** `0.4`\
-**Contract revision:** 8, 2026-12-09. Revision 8 applies the three
+**Contract revision:** 9, 2026-12-09. Revision 9, approved by the owner
+on 2026-12-09 after the unit 2 independent critique of PR #97 (section
+18, decision 11), closes two gaps that the Build implemented as written
+and that Copilot and the critic confirmed: a repeated `onPreparation` key
+now stops the launch before the backend's next effect, and the record
+keeps its own deep copy of the preparation (output 4); and `HOME` joins
+the names `herdr.launch.agy.env` may not set, and the tab gets
+`HOME=<recorded home>`, so the settings' `.ssh` deny rule and the `~` of
+the user's hook command both use the home G1 recorded, never one
+configured or inherited from the herdr server (C1, G4). It also lets the
+unit 2 fix round change the Spec and README sentences that state those
+rules. It changes neither the split, the other outputs
+nor the acceptance criteria. Revision 8 applies the three
 Copilot threads of the activation PR #88 to the probe and prerequisite
 text, without changing the procedure that ran: the probes run on the agy
 installed at probe time, with its version recorded (1.5.27 on 2026-12-09,
@@ -325,7 +337,7 @@ gap in Spec 0.21, once output 1 writes it, is `HOLD`, not a Build decision.
 ### Paths allowed to change
 
 ```text
-docs/project/SPEC.md                (output 1 only)
+docs/project/SPEC.md                (output 1; and the revision 9 sentences of section 15 in the unit 2 fix round)
 docs/project/PLAN.md                (output 1 only)
 src/herdr/
 src/radiant/catalog.ts
@@ -560,13 +572,20 @@ Any probe that fails stops unit 2 (section 13).
    data the backend learns only during the launch, such as `hooksSha256`
    (G2). In `src/core/commands/dispatch.ts`, while the task is `launching`,
    the core's callback adds the patch's keys to `record.preparation`,
-   refuses a key that is already there (a launch error, `source: "core"`;
-   since `src/core/commands/dispatch.ts:234-246` turns every throw from
-   `launch()` into a `backend` failure, the callback records the refusal
-   and does not throw, and the core returns it as `core` once `launch()`
-   returns), writes the record, and traces `wrote:preparation`, before it returns, so
+   refuses a key that is already there (a launch error, `source: "core"`),
+   writes the record, and traces `wrote:preparation`, before it returns, so
    the data is on disk before the backend's next step, as `onCreated`
-   already does for resources. No history event is added. The fake backend
+   already does for resources. Revision 9: a refused patch stops the
+   launch, so the backend makes no herdr call after it, and the failure
+   is still `source: "core"`, never `backend`, although
+   `src/core/commands/dispatch.ts` turns every other throw from `launch()`
+   into a `backend` failure; the Build chooses the mechanism (for example
+   a core-owned error the callback throws and the core recognizes, or a
+   result the backend must honor). A refused patch changes neither the
+   record in memory nor the one on disk. `record.preparation` starts as a
+   deep copy of the data `prepare` returned, nested arrays and objects
+   included, so a backend that later changes its own object at any depth
+   never changes the record. No history event is added. The fake backend
    and the other callers may ignore it, and `5318475` ignores a fourth
    argument, so the red proofs are unaffected. Discarded: a preparation
    patch returned on `LaunchOutcome`, which reaches the core only after
@@ -886,7 +905,10 @@ Configuration (unit 2, output 5; Spec 2.4):
     `:` or control characters;
   - `env`, optional: an object from names matching `^[A-Z_][A-Z0-9_]*$`,
     other than `PATH` and other than the guard variables of K1, which G4
-    sets, to strings without control characters.
+    sets, and other than `HOME` (revision 9), whose backend value G1
+    records for the settings' `write_file(<HOME>/.ssh)` deny rule and
+    G4 sets in the tab, so the `~` of the user's hook command expands to
+    that same home, to strings without control characters.
   Unknown keys refuse. Validation reads no path on disk.
 - [ ] C2. Every violation is `config-invalid`, exit `2`, for every command,
   before any effect, with an English message naming `herdr.launch`, the
@@ -936,7 +958,10 @@ agy launch (unit 2, output 3; Spec 2.5), for any harness whose `cli` is
   variables of K1, `TECBOT_AGY_AUTO_APPROVE=1` or `=0` from the recorded
   `autoApprove`, and the other four empty, so a value inherited from the
   herdr server's environment can never turn auto-approve on, swap the
-  allowlist, or move the inbox or log the guard uses; and, when
+  allowlist, or move the inbox or log the guard uses; `HOME=<recorded
+  home>` (revision 9), so the home the settings protect and the one the
+  hook command's `~` expands to are the same, whatever `HOME` the herdr
+  server holds; and, when
   `path_prepend` is set,
   `--env PATH=<path_prepend joined by ":">:<the backend environment PATH>`;
   when `PATH` is unset or empty, only the prepend, with no trailing `:`
@@ -1374,16 +1399,25 @@ report carries the links to the green runs on its Build PR.
   holds `false` and the tab gets `TECBOT_AGY_AUTO_APPROVE=0` without
   `auto_approve_allowlist`, `true` and `=1` with it, also when the
   backend's own environment holds `TECBOT_AGY_AUTO_APPROVE=1` and
-  `TECBOT_AGY_ALLOWLIST=/elsewhere`; `record.preparation.hooksSha256` is on
+  `TECBOT_AGY_ALLOWLIST=/elsewhere`; the tab gets `HOME` equal to the
+  recorded `home`, also when the backend's own environment and the fake
+  herdr server hold another `HOME` (revision 9); `record.preparation.hooksSha256` is on
   disk before the tab, through `onPreparation`.
 - G7: each failure of K2, K3 and K4 during a dispatch: `launch-failed`,
   exit `1`, no herdr effect call.
 - Output 4: the core's `onPreparation` merges new keys, refuses a repeated
   key as a launch error with no herdr call, and writes the record before
-  returning; an agy `launch` without the callback refuses with no herdr
+  returning; the repeated-key test uses a backend that tries to go on to
+  `tab create` after the refused patch, and checks that no `tab create`
+  runs, the failure is `source: "core"`, and the recorded value is the
+  first one, in memory and on disk (revision 9); a backend that changes
+  its returned preparation after `prepare`, a top-level key and a nested
+  array or object, leaves the record unchanged in memory and on disk
+  (revision 9); an agy `launch` without the callback refuses with no herdr
   call; `resume` of an agy task whose preparation lacks `hooksSha256` goes
   to `launch-failed`, request not sent.
-- C1: a configured `env` naming a guard variable is `config-invalid`.
+- C1: a configured `env` naming `PATH`, `HOME` or any of the five guard
+  variables is `config-invalid`.
 - M1 to M4: a unit with role `radiant-grill` (`read` at the pin) gets
   `--mode plan`; `radiant-dev` (`write`) gets none; a direct core caller
   with an unknown role gets `--mode plan`; `agents.json` with an access out
@@ -1618,7 +1652,12 @@ The agent may:
 - extend the fake herdr and the Radiant fixture with agy routes, role
   access, a fake guard directory and the `--env` and guard-file
   observations;
-- write Spec 0.21 and Plan 0.16 exactly as output 1 says, in unit 1.
+- write Spec 0.21 and Plan 0.16 exactly as output 1 says, in unit 1;
+- in the unit 2 fix round after its independent critique (revision 9),
+  change the Spec 2.4 and 2.5 sentences and the `README.md` sentence that
+  state the output 4 callback, the C1 reserved names and the G4 tab
+  environment, so they match revision 9, without a new Spec revision
+  number.
 
 The agent may not, without HOLD:
 
@@ -1775,6 +1814,18 @@ From the owner's own text in the issues and on the Tecbot cards
     can start"). Revision 5 is approved and unit 1 is active; the
     activation is the first commit of the PR 1 branch. **Contract impact:**
     status, lifecycle and Build entry commit lines; `ACTIVE.md`.
+
+11. **2026-12-09, revision 9 (this session):** "Pode, segue com a emenda
+    e depois manda pro Codex" ("Go ahead with the amendment, then send it
+    to Codex"), after the unit 2 independent critique of PR #97 (`agy`,
+    `gemini-4-neon-high`, PASS-WITH-CHANGES) confirmed both Copilot
+    threads, and "Manda o codex na 6.2" ("Send Codex on 6.2"): the unit 2
+    fix round runs on Codex with `gpt-6.2-sol`. The two Copilot threads
+    of the amendment PR #98 then made the copy deep and pinned `HOME` in
+    the tab, since reserving it in `env` alone left the value inherited
+    from the herdr server. **Contract impact:** output 4, C1, G1, G4, the
+    section 11 focused verification of output 4, G4 and C1, and the
+    section 15 change budget.
 
 ### Critique of revision 3
 
