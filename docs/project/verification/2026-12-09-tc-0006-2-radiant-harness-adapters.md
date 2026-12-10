@@ -664,8 +664,9 @@ The owner accepted unit 2, and with it TC-0006, with these limits recorded:
 - an `agy-claude` smoke on 2026-12-10 reached the launch (tab, settings
   digest, `claude-sonnet-5-5-low`, `write` role without plan mode) but no
   tool call, because every tab stopped on agy's third-party quota error;
-  `wait` reported those agents as finished with no report, another case
-  for #100;
+  `wait` reported those agents as finished with no report, without saying
+  they stopped on an error (#104, a different failure from the plan
+  approval of #100);
 - the owner's `config.json` has no `herdr.launch.agy` yet, so no real
   dispatch routes to agy until it does.
 

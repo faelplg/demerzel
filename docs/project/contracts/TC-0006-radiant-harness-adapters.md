@@ -100,9 +100,11 @@ its activation is a docs PR to `main`, and its entry commit is that PR's
 merge commit. Unit 1 `done` on 2026-12-09, after the fix of #89 merged in
 #91 (`99b272e`) with a cross-vendor critique and green CI. Unit 2, and the
 contract, `done` on 2026-12-10, after #97 merged (`d7401ae`) with green CI,
-the agy smoke for a `write` and a `read` role, and its cross-vendor critique
-with four fix rounds; the owner accepted the read role's plan approval
-reply as a known limit, tracked in #100\
+the agy smoke for a `write` and a `read` role, and a cross-vendor critique
+of the Build at `8cd29da`. The four fix rounds after it were reviewed by the
+orchestrator and Copilot only; their independent critique follows on
+`main` in #101. The owner accepted the read role's plan approval reply as
+a known limit, tracked in #100\
 **Owner:** Fael (human); contract authored by an agent (`claude-code`,
 model `claude-opus-5-5`); Build by an agent in the `radiant-dev` role,
 expected on Codex; orchestrator responsible for the probes, the smoke and
@@ -1564,17 +1566,17 @@ authenticated.
 
 Unit 1 is `DONE` when:
 
-- [ ] Spec 0.21 and Plan 0.16 carry every item of output 1, written before
+- [x] Spec 0.21 and Plan 0.16 carry every item of output 1, written before
   the first code commit;
-- [ ] each requirement K1 to K6 and F1 to F4 has a test or evidence, linked
+- [x] each requirement K1 to K6 and F1 to F4 has a test or evidence, linked
   in its traceability table;
-- [ ] the fixtures were captured once, committed, and a second capture gave
+- [x] the fixtures were captured once, committed, and a second capture gave
   no diff, with the F1 listing check passing;
-- [ ] its mutations of section 11 were shown failing;
-- [ ] `bun run check` passes in a clean clone with `DEMERZEL_RADIANT_ROOT`
+- [x] its mutations of section 11 were shown failing;
+- [x] `bun run check` passes in a clean clone with `DEMERZEL_RADIANT_ROOT`
   at the pin, `bun run test:core` still runs without `python3`, and the CI
   passed on its PR;
-- [ ] its independent critique was done as section 11 says, each objection
+- [x] its independent critique was done as section 11 says, each objection
   accepted with a fix or declined with a reason.
 
 Unit 2, and the contract, are `DONE` when:
@@ -1613,10 +1615,10 @@ Unit 2, and the contract, are `DONE` when:
 
 For both units:
 
-- [ ] all applicable checks in section 11 pass;
-- [ ] there was no change outside the Allowed scope;
-- [ ] relevant limitations are recorded;
-- [ ] the final evidence was read, not just presumed from the exit code.
+- [x] all applicable checks in section 11 pass;
+- [x] there was no change outside the Allowed scope;
+- [x] relevant limitations are recorded;
+- [x] the final evidence was read, not just presumed from the exit code.
 
 ## 13. HOLD conditions
 
