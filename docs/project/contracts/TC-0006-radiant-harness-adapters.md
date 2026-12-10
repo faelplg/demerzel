@@ -82,9 +82,11 @@ and Q4's `Q4 STOP` line prints but does not halt a pasted block, so the
 orchestrator reads it before going on\
 **Project:** `demerzel`\
 **Iteration:** Plan 0.16, increment 15 (written by output 1)\
-**Status:** `ACTIVE` for unit 2 (TC-0006.2). Unit 1 (TC-0006.1) is `DONE`:
-merged in #78, its section 11 gaps closed by the independent verifier, and
-the verifier's findings fixed in #91, all recorded in its report\
+**Status:** `DONE`. Unit 1 (TC-0006.1) is `DONE`: merged in #78, its
+section 11 gaps closed by the independent verifier, and the verifier's
+findings fixed in #91, all recorded in its report. Unit 2 (TC-0006.2) is
+`DONE`: merged in #97, with its evidence in
+`docs/project/verification/2026-12-09-tc-0006-2-radiant-harness-adapters.md`\
 **Lifecycle:** unit 1 `active` on 2026-12-07, after the owner approved
 revision 5 and the unit 1 Build (section 18, decision 10). Deviation from
 TC-0003 and TC-0005: the activation is the first commit of the unit 1 PR
@@ -96,7 +98,11 @@ unit 1 merged in #78 and probes Q3a, Q3b and Q4 passed on agy 1.5.27,
 recorded in `docs/project/verification/2026-12-09-tc-0006-2-radiant-harness-adapters.md`;
 its activation is a docs PR to `main`, and its entry commit is that PR's
 merge commit. Unit 1 `done` on 2026-12-09, after the fix of #89 merged in
-#91 (`99b272e`) with a cross-vendor critique and green CI\
+#91 (`99b272e`) with a cross-vendor critique and green CI. Unit 2, and the
+contract, `done` on 2026-12-10, after #97 merged (`d7401ae`) with green CI,
+the agy smoke for a `write` and a `read` role, and its cross-vendor critique
+with four fix rounds; the owner accepted the read role's plan approval
+reply as a known limit, tracked in #100\
 **Owner:** Fael (human); contract authored by an agent (`claude-code`,
 model `claude-opus-5-5`); Build by an agent in the `radiant-dev` role,
 expected on Codex; orchestrator responsible for the probes, the smoke and
@@ -1573,36 +1579,36 @@ Unit 1 is `DONE` when:
 
 Unit 2, and the contract, are `DONE` when:
 
-- [ ] unit 1 is merged and probes Q3 and Q4 passed, with their output in the
+- [x] unit 1 is merged and probes Q3 and Q4 passed, with their output in the
   report;
-- [ ] each requirement H1 to H6, E1 to E3, M1 to M4, C1 to C4, G0 to G10,
+- [x] each requirement H1 to H6, E1 to E3, M1 to M4, C1 to C4, G0 to G10,
   P1 to P3, S1 to S4, B1 to B3, Z1 to Z3, A1 to A3 and L1 has a test or
   evidence, linked in the traceability table;
-- [ ] AC-agy-1: an agy-routed unit is launched in a herdr tab of the
+- [x] AC-agy-1: an agy-routed unit is launched in a herdr tab of the
   project workspace with the guard installed and checked by Demerzel
   before `tab create`, in the fake herdr (G8) and with real agy in the
   smoke;
-- [ ] AC-agy-2: the backend test of agy launch fails on `5318475` by
+- [x] AC-agy-2: the backend test of agy launch fails on `5318475` by
   assertion and passes on the PR head, both recorded per section 11;
-- [ ] AC-agy-3: `claude-code`, `codex`, `agy`, `agy-claude` and
+- [x] AC-agy-3: `claude-code`, `codex`, `agy`, `agy-claude` and
   `agy-orchestrator` all get their kind and efforts from the pinned
   adapters, and the H5 scan finds no harness list in `src/herdr/`;
-- [ ] AC-agy-4: a unit whose role has `access: read` starts agy with
+- [x] AC-agy-4: a unit whose role has `access: read` starts agy with
   `--mode plan` and a `write` role without it; the test fails on `5318475`
   by assertion, and the mode mutation fails it on its `--mode plan`
   assertion, both recorded per section 11, and it passes on the PR head;
-- [ ] #60: a synthetic adapter with a known `cli` is dispatched with no
+- [x] #60: a synthetic adapter with a known `cli` is dispatched with no
   source change (H6);
-- [ ] `bun run check` passes in a clean clone with
+- [x] `bun run check` passes in a clean clone with
   `DEMERZEL_RADIANT_ROOT` at the pin, and `bun run test:core` still runs
   without `python3`;
-- [ ] the CI `check` and architecture workflows passed on its PR;
-- [ ] `bun run scenario:herdr` passed with `ownerSessionsTouched: false`,
+- [x] the CI `check` and architecture workflows passed on its PR;
+- [x] `bun run scenario:herdr` passed with `ownerSessionsTouched: false`,
   herdr version in the report;
-- [ ] the smoke ran with real agy for a `write` and a `read` role, with the
+- [x] the smoke ran with real agy for a `write` and a `read` role, with the
   model and interventions recorded;
-- [ ] its mutations of section 11 were shown failing;
-- [ ] its independent critique was done in another vendor, each objection
+- [x] its mutations of section 11 were shown failing;
+- [x] its independent critique was done in another vendor, each objection
   accepted with a fix or declined with a reason.
 
 For both units:

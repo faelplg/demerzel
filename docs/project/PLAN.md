@@ -1,6 +1,6 @@
 # Plan: Demerzel
 
-Plan revision: 0.20, 2026-12-09
+Plan revision: 0.21, 2026-12-10
 Spec: [revision 0.24](SPEC.md)
 Referência Radiant: 18e9b251e2d2816dc35bba8f317d90c26f2b413f
 
@@ -48,6 +48,8 @@ English CLI and core messages for
 Revision 0.20 moves the owner's `herdr.launch.agy` prerequisite of
 increment 15 to before the unit 2 smoke, per TC-0006 revision 8.
 
+Revision 0.21 closes increment 15.
+
 ## Feito
 
 - Frame 0.3 ([faelplg/demerzel#1](https://github.com/faelplg/demerzel/pull/1))
@@ -63,20 +65,9 @@ increment 15 to before the unit 2 smoke, per TC-0006 revision 8.
 - 8, Codex update prompt ([faelplg/demerzel#43](https://github.com/faelplg/demerzel/issues/43), [faelplg/demerzel#50](https://github.com/faelplg/demerzel/pull/50)): Spec 0.16 adds `-c check_for_update_on_startup=false` to every Codex launch. The [probe](verification/2026-11-17-codex-update-prompt-probe.md) showed that the prompt comes back whenever a newer release is known, and that the override skips it for that session only.
 - 9, herdr workspace tabs ([faelplg/demerzel#29](https://github.com/faelplg/demerzel/issues/29), [faelplg/demerzel#66](https://github.com/faelplg/demerzel/pull/66), [faelplg/demerzel#67](https://github.com/faelplg/demerzel/pull/67)): TC-0005 in DONE. Dispatched units open as `<task id> <agent name>` tabs in the project's existing herdr workspace found by label (`herdr.workspace_labels` override), `dispatch` refuses missing or ambiguous workspaces without effects, `close` closes only the unit's tab and never the workspace, and `snapshot()`, recovery and `close` track each unit by its own tab with scoped ownership fallback. The herdr scenario passed 30/30 on herdr 0.9.5 (`ownerSessionsTouched: false`), and in the smoke both harnesses ran concurrently in one workspace (`shared_workspace=true`, `both_working=true`, 10/10 short launches and returns, preparation and postcondition checks, closes exit 0). One independent critique in `agy` with Gemini 4 Neon High returned FAIL on Z6/Z7 proof gaps, fixed in the follow-up; the PR #67 description states "Confirmation review PASS" from the same model, and the confirmation re-run PASS is recorded in docs/project/verification/2026-11-25-tc-0005-critique-confirm.md.
 - 10, units view ([faelplg/demerzel#37](https://github.com/faelplg/demerzel/issues/37)): Spec 0.18 defines `demerzel units`, read-only and without the project lock. Real CLI tests against fixture consumers and Radiant at the pin prove contract selection, registry matching, dependency states, routing display, refusals and concurrent observation without state changes. `bun run check` passed 221 core and 280 CLI, herdr and Radiant integration tests, with no failures. Three independent critiques in Antigravity with Gemini 4 Argon: Spec PASS; Build PASS with one medium and two low findings, all fixed; then PASS with no findings.
+- 15, harness facts and agy ([faelplg/demerzel#60](https://github.com/faelplg/demerzel/issues/60), [faelplg/demerzel#76](https://github.com/faelplg/demerzel/issues/76), [faelplg/demerzel#78](https://github.com/faelplg/demerzel/pull/78), [faelplg/demerzel#97](https://github.com/faelplg/demerzel/pull/97)): TC-0006 in DONE. The herdr backend and the routing read each harness's `cli`, efforts and role access from the Radiant adapters at the pin, with no harness list in `src/herdr/`. agy launches as a tab of the project workspace with per-task settings, the owner's guard installed and checked before `tab create`, the hooks and settings SHA-256 recorded through `onPreparation` and checked again at `resume`, the recorded `HOME` and guard variables in the tab, and `--mode plan` for read roles. The herdr scenario passed 33/33, `bun run check` 790 tests, and in the smoke real agy (1.5.27, `gemini-4-hydrogen-low`) completed a `write` role with no intervention and a `read` role after one reply approving the plan ([faelplg/demerzel#100](https://github.com/faelplg/demerzel/issues/100)). One independent critique in agy with Gemini 4 Neon High returned PASS-WITH-CHANGES; its findings and the Copilot threads of #97 and #98 were fixed in four rounds, with contract revisions 9 and 10.
 
 ## Próximos
-
-15. Harness facts and agy ([TC-0006](contracts/TC-0006-radiant-harness-adapters.md),
-    [#60](https://github.com/faelplg/demerzel/issues/60),
-    [#76](https://github.com/faelplg/demerzel/issues/76)):
-    unit 1, TypeScript session preparation and captured parity
-    ([#77](https://github.com/faelplg/demerzel/issues/77)); unit 2, adapter
-    facts/access, agy launch and plan mode after unit 1 merges and Q3/Q4 pass.
-    Unit 1 owns Spec 7 item 13 parity/refusal/mutation evidence; unit 2 owns
-    its routing, launch, persistence, scenario and red proofs. Independent
-    critiques, CI and owner smoke complete acceptance. Only the orchestrator
-    moves this increment to Feito after DONE.
-
 
 16. Read-only setup diagnosis
     ([faelplg/demerzel#79](https://github.com/faelplg/demerzel/issues/79),

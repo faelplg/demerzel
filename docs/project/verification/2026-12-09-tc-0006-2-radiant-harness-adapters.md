@@ -643,3 +643,32 @@ human. The `read` role needs one reply that approves the plan; until that
 reply, agy ends its turn and `wait` returns with no report, so the owner
 has to look at the tab, reply and wait again. That is recorded as a known
 limit of this unit and tracked in #100 (related to #95).
+
+## Acceptance - 2026-12-10
+
+#97 merged into `main` as `d7401ae` on 2026-12-10, with the `architecture`,
+`check` (macOS and Ubuntu) and `pr-link` workflows green on its last head
+`f279e80` and every review thread resolved. #60 and #76 closed with it.
+
+The owner accepted unit 2, and with it TC-0006, with these limits recorded:
+
+- a `read` role on agy runs in plan mode and needs one reply in the tab
+  that approves the plan; until then `wait` returns with no report and
+  does not say a reply is pending (#100);
+- a request to leave agy's sandbox still needs a human, and the guard does
+  not pin a command's `Cwd` to the worktree;
+- the four fix rounds were reviewed by the orchestrator and Copilot, not
+  by a second independent critic. An `agy-claude` critique was prepared
+  but agy's third-party (Claude) quota was out, so the owner merged first;
+  the critique runs on `main` in #101;
+- an `agy-claude` smoke on 2026-12-10 reached the launch (tab, settings
+  digest, `claude-sonnet-5-5-low`, `write` role without plan mode) but no
+  tool call, because every tab stopped on agy's third-party quota error;
+  `wait` reported those agents as finished with no report, another case
+  for #100;
+- the owner's `config.json` has no `herdr.launch.agy` yet, so no real
+  dispatch routes to agy until it does.
+
+The owner decided on 2026-12-10 that the harness permission policy and the
+guard should live in Demerzel and apply to every harness, not only agy.
+That work starts with a Frame in #102.
