@@ -206,7 +206,7 @@ if (group === "tab" && verb === "create") {
     const clientHome = process.env["HOME"];
     const serverHome = process.env["FAKE_HERDR_SERVER_HOME"] ?? clientHome;
     const tabHome = env.find((pair) => pair?.startsWith("HOME="))?.slice("HOME=".length) ?? serverHome;
-    appendFileSync(observe, JSON.stringify({ env, clientHome, serverHome, tabHome, hooks: regular(`${tab.cwd}/.agents/hooks.json`), state: regular(`${tab.cwd}/.agents/tecbot-guard.json`), settings: regular(settings), hooksSha256: record?.preparation?.hooksSha256 ?? null }) + "\n");
+    appendFileSync(observe, JSON.stringify({ env, clientHome, serverHome, tabHome, hooks: regular(`${tab.cwd}/.agents/hooks.json`), state: regular(`${tab.cwd}/.agents/tecbot-guard.json`), settings: regular(settings), hooksSha256: record?.preparation?.hooksSha256 ?? null, settingsSha256: record?.preparation?.settingsSha256 ?? null }) + "\n");
   }
   state.tabs.push(tab);
   save();

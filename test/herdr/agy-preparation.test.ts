@@ -35,10 +35,10 @@ function setup() {
   const settings = { file, worktree, home, trustedWorkspaces: [] as string[] };
   const install = (autoApprove = false) => installGuard({ worktree, guardDir, autoApprove, env });
   const prepare = (autoApprove = false) => {
-    expect(writeAgySettings(settings)).toEqual({ ok: true });
+    expect(writeAgySettings(settings).ok).toBe(true);
     const result = install(autoApprove);
     if (!result.ok) throw new Error(result.message);
-    return { worktree, guardDir, hooksSha256: result.hooksSha256, autoApprove, settingsFile: file };
+    return { worktree, guardDir, hooksSha256: result.hooksSha256, autoApprove, settingsFile: file, settingsSha256: digest(file) };
   };
   return { root, worktree, guardDir, home, env, git, file, settings, install, prepare };
 }
@@ -61,7 +61,7 @@ describe("agy settings and captured parity (K1, K2, F1, F2)", () => {
       return path;
     });
     expect(existsSync(dirname(f.file))).toBe(false);
-    expect(writeAgySettings({ ...f.settings, trustedWorkspaces })).toEqual({ ok: true });
+    expect(writeAgySettings({ ...f.settings, trustedWorkspaces }).ok).toBe(true);
     expect(readFileSync(f.file, "utf8")).toBe(expected);
     expect(Object.keys(JSON.parse(expected)).some((key) => /^tecbot/i.test(key))).toBe(false);
     expect(readdirSync(dirname(f.file))).toEqual(["agy-settings.json"]);
@@ -279,6 +279,16 @@ describe("read-only guard integrity (K4, K6)", () => {
   test("checks a complete installation without effects; catches check writes or success without integrity", () => {
     const f = setup(), input = f.prepare(); const before = snapshot(f.root);
     expect(checkGuard(input)).toEqual({ ok: true }); expect(snapshot(f.root)).toEqual(before);
+  });
+  // Fails if checkGuard accepts settings whose bytes differ from the recorded digest.
+  test("refuses a settings digest mismatch without writes", () => {
+    const f = setup(), input = f.prepare();
+    writeFileSync(f.file, readFileSync(f.file, "utf8") + "\n");
+    const before = snapshot(f.root);
+    expect(checkGuard(input)).toEqual({
+      ok: false, step: "check", message: `${f.file}: settings SHA-256 changed`,
+    });
+    expect(snapshot(f.root)).toEqual(before);
   });
   for (const name of [".agents", ".agents/hooks.json", ".agents/tecbot-guard.json", "settings", "script"]) {
     for (const change of ["symlink", "missing"]) test(`refuses ${change} ${name} read-only; catches followed links or absent guard acceptance`, () => {

@@ -1,9 +1,9 @@
 import { mkdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { dirname, isAbsolute, join } from "node:path";
 import { isTecbotKey, policy } from "./policy.ts";
 
-export type SettingsResult = { ok: true } | { ok: false; message: string };
+export type SettingsResult = { ok: true; settingsSha256: string } | { ok: false; message: string };
 export function writeAgySettings(input: { file: string; worktree: string; home: string; trustedWorkspaces: readonly string[] }): SettingsResult {
   let temporary: string | undefined;
   try {
@@ -24,7 +24,7 @@ export function writeAgySettings(input: { file: string; worktree: string; home: 
     temporary = join(dirname(input.file), `.agy-settings-${randomUUID()}`);
     writeFileSync(temporary, text, { flag: "wx" });
     renameSync(temporary, input.file);
-    return { ok: true };
+    return { ok: true, settingsSha256: createHash("sha256").update(text).digest("hex") };
   } catch (error) {
     return { ok: false, message: `${input.file}: ${error instanceof Error ? error.message : String(error)}` };
   } finally {

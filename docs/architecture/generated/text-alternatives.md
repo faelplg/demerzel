@@ -208,9 +208,9 @@ Successful Codex example; Claude Code uses the same prepared worktree through it
 16. `demerzel.core` → `demerzel.registryStore` [data-flow, dashed, crow]: when preparation is configured: retake project lock, record results and prepared
 17. `demerzel.core` → `demerzel.herdrBackend` [sync, solid, normal]: launch, record resources and send request
 18. `demerzel.herdrBackend` → `agyGuard` [sync, solid, normal]: when the cli is agy: write agy settings and install the user guard
-19. `demerzel.herdrBackend` → `demerzel.core` [sync, solid, normal]: when the cli is agy: report hooks SHA-256 through onPreparation
-20. `demerzel.core` → `demerzel.registryStore` [data-flow, dashed, crow]: when the cli is agy: persist hooks SHA-256 before returning from onPreparation
-21. `demerzel.herdrBackend` → `agyGuard` [sync, solid, normal]: when the cli is agy: check the user guard
+19. `demerzel.herdrBackend` → `demerzel.core` [sync, solid, normal]: when the cli is agy: report hooks and settings SHA-256 through one onPreparation call
+20. `demerzel.core` → `demerzel.registryStore` [data-flow, dashed, crow]: when the cli is agy: persist both SHA-256 digests before returning from onPreparation
+21. `demerzel.herdrBackend` → `agyGuard` [sync, solid, normal]: when the cli is agy: check the user guard and both SHA-256 digests
 22. `demerzel.herdrBackend` → `herdr` [sync, solid, normal]: when the cli is agy: create unit tab with configured env and start agy with --settings, read role mode and --model
 23. `demerzel.herdrBackend` → `herdr` [sync, solid, normal]: otherwise: create unit tab and start Codex; prompt until working or blocked
 24. `herdr` → `codex` [async, dotted, open]: start harness and deliver pointer-only request
@@ -402,7 +402,7 @@ Human clears startup first. Requires launched and request_sent false; unknown is
 4. `demerzel.core` → `demerzel.registryStore` [data-flow, dashed, crow]: read stored request
 5. `demerzel.core` → `demerzel.herdrBackend` [sync, solid, normal]: probe, snapshot and verify recorded cli: Claude Code identity or agy guard files before send
 6. `demerzel.herdrBackend` → `herdr` [sync, solid, normal]: read agent state and Claude Code foreground cwd
-7. `demerzel.herdrBackend` → `agyGuard` [sync, solid, normal]: when recorded cli is agy: check guard files and recorded hooks SHA-256
+7. `demerzel.herdrBackend` → `agyGuard` [sync, solid, normal]: when recorded cli is agy: check guard files and recorded hooks and settings SHA-256
 8. `demerzel.herdrBackend` → `git` [sync, solid, normal]: Claude Code only: verify branch and worktree HEAD at base
 9. `demerzel.herdrBackend` → `demerzel.core` [data-flow, dashed, crow]: not blocked and launch identity verified
 10. `demerzel.core` → `demerzel.registryStore` [data-flow, dashed, crow]: record send-started

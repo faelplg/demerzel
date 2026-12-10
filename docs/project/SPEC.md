@@ -474,9 +474,11 @@ labels fails safe as `backend-unavailable`. The scenario records its version. O 
   from configuration for this task. `mode` is `plan` for read or absent
   role access; otherwise null. Only `plan` produces exactly `--mode plan`;
   no other mode exists. Claude and Codex never get mode or agy files/env.
-- The agy launch writes settings, installs the guard, synchronously records
-  `hooksSha256` through `onPreparation`, checks the guard, then creates the
-  tab at the worktree cwd, and starts the agent with the agy row above:
+- The agy launch writes settings and installs the guard. A single synchronous
+  `onPreparation({ hooksSha256, settingsSha256 })` call records both SHA-256
+  digests, including the digest of the exact settings bytes written. The
+  launch checks the guard, creates the tab at the worktree cwd, and starts
+  the agent with the agy row above:
   `herdr agent start <name> --kind agy --pane <pane> --timeout <ms> -- <args>`.
   There is no worktree flag. A missing callback refuses before any herdr
   call. A prep/check failure is `launch-failed`, exit 1, with `created`
@@ -509,8 +511,9 @@ labels fails safe as `backend-unavailable`. The scenario records its version. O 
 - Launch and resume postconditions use recorded preparation, never current
   facts or the harness name. `cli: claude` performs the identity check
   above; `cli: agy` performs the read-only guard check below, requiring
-  recorded hooksSha256 (absence fails explicitly); other cli values pass
-  without a call. Legacy preparation without cli uses the Claude check
+  both recorded digests, `hooksSha256` and `settingsSha256`. A missing digest
+  fails explicitly. Other cli values pass without a call. Legacy preparation
+  without cli uses the Claude check
   exactly when worktreeName is a string, otherwise passes. Missing or
   changed guard files at resume mean launch-failed and no request sent.
   Send, observation, recovery and close retain their rules; discard removes
@@ -535,7 +538,8 @@ and `checkGuard` for launch and probe Q4. The Python guard is never ported.
   HOME in the .ssh deny, creates missing parent ancestors, and writes
   indent-2 JSON with final newline via a temporary file in the same
   directory and rename. Failure leaves an existing file untouched.
-  Return: `{ ok: true } | { ok: false, message }`.
+  On success it returns `{ ok: true, settingsSha256 }`. On failure it
+  returns `{ ok: false, message }`.
 - `installGuard({ worktree, guardDir, autoApprove, env })` checks executable
   regular agy-guard.py and regular hooks.json in guardDir; refuses tracked
   .agents entries via Git and differing existing hooks.json; creates .agents
@@ -545,11 +549,12 @@ and `checkGuard` for launch and probe Q4. The Python guard is never ported.
   `git status --porcelain -- .agents`. Git uses core/git.ts. Stop at the
   first failure without later writes, returning `{ ok: false, step, message }`;
   success returns `{ ok: true, hooksSha256 }`.
-- `checkGuard({ worktree, guardDir, hooksSha256, autoApprove, settingsFile })`
+- `checkGuard({ worktree, guardDir, hooksSha256, autoApprove, settingsFile, settingsSha256 })`
   uses lstat, read-only: .agents is a real directory; hooks.json is regular
   and its SHA-256 matches; the regular flag file has exactly the expected
-  bytes; settingsFile is regular, contains a JSON object and no tecbot key;
-  the guard script is still executable and regular. Symlinks fail. Return
+  bytes. The regular settings file must contain a JSON object with no tecbot
+  key and its SHA-256 must match `settingsSha256`.
+  The guard script is still executable and regular. Symlinks fail. Return
   the first failure naming its file.
 - Only the user's guard directory owns the script, hook definition and
   allowlist. Demerzel copies hooks.json at install, owns no guard deny

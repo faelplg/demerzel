@@ -298,6 +298,7 @@ contract revision 9.
 | Copilot on `src/herdr/backend.ts:251`. agy tab env could replace the HOME used by settings and the guard. | Reserve `HOME` in config validation and document it in Spec 2.4 and the README. |
 | Copilot on amendment PR #98, G4. The server can supply a different HOME even when the config name is reserved. | Fix round 2 pins the recorded `home` in the sorted tab environment. Both auto-approval cases verify the settings and the tab use that home after the backend HOME changes and with a different fake server HOME. |
 | Copilot on amendment PR #98, output 4. A shallow copy still shares nested values with the backend. | The round 1 test already mutates a top-level key and a nested array, then checks the in-memory and persisted preparation. Round 2 verifies that a shallow copy fails that test and makes the deep-copy requirement explicit in Spec 2.5. |
+| Copilot on PR #97, `src/herdr/backend.ts:415`. A valid settings file with weaker permissions passed resume. | Fix round 4 implements revision 10. Dispatch records the settings and hooks digests together before tab creation. Launch and resume verify both digests, and resume refuses a record missing either digest. |
 | Minor 1. Ordering assertions accepted a missing first event. | Require both events in the guard trace, fake herdr call log, launch-check tests, isolated scenario and smoke readback before comparing their order. |
 | Minor 2. H5 missed bare or quoted adapter keys and comparisons with the literal on the left. | Use the existing TypeScript AST traversal in `source-contract.test.ts`. Check object keys against all adapter names and efforts and examine both operands of equality and inequality. The optional `agy?:` type member is permitted. |
 | Minor 3. Missing Radiant root caused a `TypeError` in `agy.test.ts`. | Emit the missing-root setup diagnostic and keep the test compatible with the `5318475` red proof. |
@@ -504,3 +505,81 @@ scenario used its own isolated dz-test server outside the socket-restricted
 sandbox, with disposable HOME/config, every agent start refused by its shim,
 and `ownerSessionsTouched: false`. No session `lab`, owner guard tooling,
 Radiant checkout, PR thread, dependency or source file under src/ was changed.
+
+## Fix round 4
+
+Built in Codex on `gpt-6.2-sol`, confirmed by `turn_context.model` in
+this session's rollout. Baseline `05729bc`. The owner-approved contract
+revision 10 was read from `origin/docs/97-amend-tc-0006-rev10` after fetching
+origin. The PR #97 Copilot finding at `src/herdr/backend.ts:415` is listed
+in the critique disposition table above.
+
+G2 records the SHA-256 returned by the agy settings writer and the hooks
+SHA-256 in a single synchronous preparation patch. K4 validates the shape
+and digest from the same settings bytes. G3 runs the check before creating
+the tab, and P1 refuses an agy resume without the recorded settings digest.
+Spec 2.5 and use cases UC-DMZ-01 and UC-DMZ-06 reflect those checks.
+
+### Red, green and mutations
+
+With only test changes on `05729bc`, the focused
+`bun test test/herdr/adapter-launch.test.ts test/herdr/agy-preparation.test.ts`
+run exited 1 with 115 passes and six assertion failures. The launch-check
+case added next was run alone on the same baseline and exited 1.
+
+| Regression case | Baseline result |
+| --- | --- |
+| Both auto-approval launch cases | The reopened preparation record lacked `settingsSha256`. |
+| Dispatch stopped at `tab create` | The reopened record held the hooks digest and lacked the settings digest. |
+| Resume with a valid settings object and an empty deny list | Expected refusal exit 1, received 0. |
+| Resume without `settingsSha256` | Expected refusal exit 1, received 0. |
+| Unit settings digest mismatch | Expected a failure naming `agy-settings.json`, received `{ ok: true }`. |
+| Settings changed after the launch preparation write | Expected refusal exit 1, received 0. |
+
+The existing settings-file removal case passed on the baseline and is
+included in the final suite. It checks the refusal, file name and absence
+of a prompt. All focused cases passed after the fix (122 pass, 0 fail,
+exit 0).
+
+| Mutation on the candidate based on `05729bc` | Exit | Evidence and restore |
+| --- | --- | --- |
+| Remove the settings digest comparison from `checkGuard` | 1 | Launch, resume and the unit check accepted the changed bytes. Restored `guard.ts` byte for byte, SHA-256 `b8d74b2fcf057f62bd0482442c7ea858e28be7d1cb118d497f11312f677c0396`. |
+| Pass only `hooksSha256` to `onPreparation`, keeping both digests for the launch check | 1 | Both successful launch cases and the stopped dispatch failed on the missing persisted digest. Restored `backend.ts` byte for byte, SHA-256 `1ea6be713051a3d57c12af907d2cca69523db5156c7ee3f38d7d849c683e86f1`. |
+
+### Readback
+
+Reopened records from two disposable agy dispatches with fake herdr.
+Both settings digests matched fresh SHA-256 computations of the files
+named by `preparation.settingsFile`. Both hooks digests matched the copied
+hooks file. The successful dispatch's fake herdr observation also read
+both digests from disk at `tab create`. Both records held the expected
+guard directory, settings path, auto-approval, trusted workspaces, home,
+tab environment, write access and null mode.
+
+| Dispatch | Exit and lifecycle | Created and backend IDs | Settings SHA-256 |
+| --- | --- | --- | --- |
+| Successful | 0, `launched`, request sent | worktree, tab, pane, agent. Workspace `w1`, tab `w1:t1`, pane `w1:p1`. | `085c033f9b73254534d9fa7da05edcfe84af86e05559154a9b710c2de1ae1edb` |
+| Stopped by fake herdr at `tab create` | 1, `launch-failed`, request unsent | worktree only. Workspace `w1`, null tab and pane. | `3c662d6c37701ab9adda8e4971a216674346b0b0d6d536d06acd40f4392e3b5b` |
+
+### Final verification
+
+| Command | Exit | Key result |
+| --- | --- | --- |
+| `DEMERZEL_RADIANT_ROOT=/Users/fael/workspaces/github/faelplg/radiant bun run check` | 0 | Strict typecheck, 246 core tests with Git and Bun only, and 544 herdr/CLI/Radiant tests. Zero failures. |
+| `DEMERZEL_RADIANT_ROOT=/Users/fael/workspaces/github/faelplg/radiant bun run scenario:herdr` | 1, then 0 | The sandboxed server could not start. With local socket access, herdr 0.9.5 passed 33/33, reported `ownerSessionsTouched: false` and `sessionDirRemoved: true`, and refused every agent start. |
+| `git diff --check 4970434` | 0 | No whitespace errors. |
+| Section 11 exact frozen-path `git diff --exit-code 4970434 -- ...` | 1 | The only diff is the inherited contract amendment detailed below. |
+| Same frozen-path command excluding `docs/project/contracts` | 0 | Empty diff. |
+| Section 11 harness/effort `grep -rnE` | 1 | No matches. |
+| Section 11 private-path `grep -rnE` | 1 | No matches. |
+| `bun .github/scripts/architecture-drift.ts 4970434 HEAD` | 0 | `PASS: no mapped-source drift (unmapped change or architecture updated).` This covers committed revisions. |
+| `npx --yes likec4@1.61.1 validate docs/architecture` | 1, then 0 | npm registry DNS failed. Retried with the cached 1.61.1 launcher, which reported `Valid (2 files)`. |
+| `ARCHITECTURE_SYSTEMS_ROOT=/tmp/tc0006-architecture docs/architecture/tools/text-alternatives.sh --write` | 1, then 0 | The same cached launcher recovered from the registry failure and regenerated the text. |
+| `ARCHITECTURE_SYSTEMS_ROOT=/tmp/tc0006-architecture docs/architecture/tools/text-alternatives.sh --check` | 0 | Same cached launcher. Seven use cases and 93 typed steps validated, and generated text matched. |
+
+The exact frozen-path comparison shows only the previously merged revision
+9 contract diff from round 3 (65 insertions, 14 deletions).
+`git diff --exit-code HEAD -- docs/project/contracts AGENTS.md` exited 0.
+
+Acceptance remains `HOLD` for the owner-present agy smoke and orchestrator
+acceptance.

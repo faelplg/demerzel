@@ -316,10 +316,9 @@ export class HerdrBackend implements Backend {
       if (!settings.ok) return { kind: "failed", reason: `agy settings: ${settings.message}`, ids };
       const installed = installGuard({ worktree: plan.worktreePath, guardDir: d["guardDir"] as string, autoApprove: d["autoApprove"] as boolean, env: this.env });
       if (!installed.ok) return { kind: "failed", reason: `agy ${installed.step}: ${installed.message}`, ids };
-      onPreparation({ hooksSha256: installed.hooksSha256 });
-      // Keep the launch-local view complete even for callbacks that persist a copy.
-      d["hooksSha256"] = installed.hooksSha256;
-      const checked = await this.verifyLaunch({ ...plan, preparation: d });
+      const digests = { hooksSha256: installed.hooksSha256, settingsSha256: settings.settingsSha256 };
+      onPreparation(digests);
+      const checked = await this.verifyLaunch({ ...plan, preparation: { ...d, ...digests } });
       if (!checked.ok) return { kind: "failed", reason: checked.reason, ids };
     }
 
@@ -411,7 +410,15 @@ export class HerdrBackend implements Backend {
     const d = check.preparation;
     if (d["cli"] === "agy") {
       if (typeof d["hooksSha256"] !== "string") return { ok: false, reason: "agy preparation is missing hooksSha256" };
-      const result = checkGuard({ worktree: check.worktreePath, guardDir: d["guardDir"] as string, autoApprove: d["autoApprove"] as boolean, settingsFile: d["settingsFile"] as string, hooksSha256: d["hooksSha256"] });
+      if (typeof d["settingsSha256"] !== "string") return { ok: false, reason: "agy preparation is missing settingsSha256" };
+      const result = checkGuard({
+        worktree: check.worktreePath,
+        guardDir: d["guardDir"] as string,
+        autoApprove: d["autoApprove"] as boolean,
+        settingsFile: d["settingsFile"] as string,
+        hooksSha256: d["hooksSha256"],
+        settingsSha256: d["settingsSha256"],
+      });
       return result.ok ? result : { ok: false, reason: `agy ${result.step}: ${result.message}` };
     }
     if (d["cli"] !== "claude" && !(d["cli"] === undefined && typeof d["worktreeName"] === "string")) return { ok: true };

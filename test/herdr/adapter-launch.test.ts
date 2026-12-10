@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { close, dispatch, resume } from "../../src/core/index.ts";
@@ -24,10 +25,12 @@ afterEach(() => sb.cleanup());
 function backend(auto = false) { return new HerdrBackend(fake.env, { session: null, launch: { agy: { guard_dir: guard, auto_approve_allowlist: auto, trusted_workspaces: [sb.repo], path_prepend: ["/test/shim"], env: { LC_ALL: "C", EXTRA: "test" } } } }, launchFacts()); }
 function context(be = backend()) { return { cwd: sb.repo, env: fake.env, backend: be }; }
 function record(): TaskRecord { return JSON.parse(readFileSync(join(resolveProject(sb.repo, sb.env)!.dir, "tasks", `${id}.json`), "utf8")); }
+const digest = (file: string) => createHash("sha256").update(readFileSync(file)).digest("hex");
 const input = (role = "radiant-dev", harness = "agy") => ({ task: task({ id, harness, request: { role, pointers: [] } }), humanApproved: false });
 
 // Protects G1-G8. Fails if preparation is absent or recorded after tab creation,
-// or if a later backend HOME or the fake server HOME replaces the recorded home.
+// if the two digests are split across callbacks, or if a later backend HOME
+// or the fake server HOME replaces the recorded home.
 test.each([false, true])("records guard preparation and pins tab environment, auto=%s", async (auto) => {
   const home = fake.env["HOME"];
   const laterBackendHome = join(sb.root, "later-backend-home");
@@ -40,14 +43,24 @@ test.each([false, true])("records guard preparation and pins tab environment, au
     fake.env["HOME"] = laterBackendHome;
     return preparation;
   };
+  const patches: Record<string, unknown>[] = [];
+  const launch = be.launch.bind(be);
+  be.launch = (plan, preparation, created, patch) => launch(plan, preparation, created, (data) => {
+    patches.push({ ...data });
+    patch!(data);
+  });
   const trace: string[] = [];
   const out = await dispatch(input(), { ...context(be), trace: (s) => trace.push(s) });
   expect(out.code).toBe(0);
   const r = record(), d = r.preparation;
   expect(d).toMatchObject({ cli: "agy", autoApprove: auto, access: "write", mode: null, home });
   expect(d["settingsFile"]).toBe(join(resolveProject(sb.repo, sb.env)!.dir, "logs", id, "agy-settings.json"));
+  const hooksSha256 = digest(join(r.worktree, ".agents/hooks.json"));
+  const settingsSha256 = digest(d["settingsFile"] as string);
+  expect(d).toMatchObject({ hooksSha256, settingsSha256 });
+  expect(patches).toEqual([{ hooksSha256, settingsSha256 }]);
   const observed = JSON.parse(readFileSync(join(sb.root, "observed"), "utf8"));
-  expect(observed).toMatchObject({ hooks: true, state: true, settings: true, hooksSha256: d["hooksSha256"] });
+  expect(observed).toMatchObject({ hooks: true, state: true, settings: true, hooksSha256, settingsSha256 });
   expect(observed.clientHome).toBe(laterBackendHome);
   expect(observed.serverHome).toBe(serverHome);
   expect(observed.tabHome).toBe(home);
@@ -78,7 +91,7 @@ test("an unknown role starts in plan mode", async () => {
 // guard, or reports a failure without naming the affected file or field.
 test.each([
   "intact", "hooks missing", "hooks changed", "state missing", "state changed",
-  "settings missing", "settings changed", "script missing", "hash missing",
+  "settings missing", "settings changed", "script missing", "hooksSha256 missing", "settingsSha256 missing",
 ])("resume with %s guard", async (change) => {
   fake.script({ start: { agy: "not_ready" } });
   expect((await dispatch(input(), context())).code).toBe(1);
@@ -92,17 +105,21 @@ test.each([
   const file = files.get(target);
   if (file !== undefined) {
     if (action === "missing") rmSync(file);
-    else writeFileSync(file, "[]");
+    else if (target === "settings") {
+      const settings = JSON.parse(readFileSync(file, "utf8"));
+      settings.permissions.deny = [];
+      writeFileSync(file, JSON.stringify(settings));
+    } else writeFileSync(file, "[]");
   }
-  if (target === "hash") {
-    delete r.preparation["hooksSha256"];
+  if (target === "hooksSha256" || target === "settingsSha256") {
+    delete r.preparation[target];
     writeFileSync(join(resolveProject(sb.repo, sb.env)!.dir, "tasks", `${id}.json`), JSON.stringify(r));
   }
   const be = new HerdrBackend(fake.env, { session: null }, { harnesses: new Map(), access: new Map() });
   const out = await resume(id, context(be));
   expect(out.code).toBe(change === "intact" ? 0 : 1);
   if (change === "intact") expect(out.envelope.tasks[0]?.backend_error).toBeNull();
-  else expect(out.envelope.tasks[0]?.backend_error).toContain(file ?? "hooksSha256");
+  else expect(out.envelope.tasks[0]?.backend_error).toContain(file ?? target);
   expect(record().lifecycle).toBe(change === "intact" ? "launched" : "launch-failed");
   expect(fake.calls().some((c) => c[0] === "agent" && c[1] === "prompt")).toBe(change === "intact");
 });
@@ -121,6 +138,23 @@ test.each(["settings", "install", "check"])("%s failure has no herdr effect", as
   expect(out.envelope.tasks[0]?.backend_error).toContain(step === "settings" ? "settings" : step === "install" ? "guard-source" : "check");
   expect(record().created.map((c) => c.kind)).toEqual(["worktree"]);
   expect(fake.calls().some((c) => c[0] === "tab" || (c[0] === "agent" && c[1] === "start"))).toBe(false);
+});
+// Protects G3. Fails if launch accepts changed settings after recording the digest.
+test("launch refuses a settings digest mismatch before tab creation", async () => {
+  let settingsFile: string | undefined;
+  const out = await dispatch(input(), {
+    ...context(),
+    trace: (event) => {
+      if (event !== "wrote:preparation") return;
+      settingsFile = record().preparation["settingsFile"] as string;
+      writeFileSync(settingsFile, readFileSync(settingsFile, "utf8") + "\n");
+    },
+  });
+  expect(settingsFile).toBeDefined();
+  expect(out.code).toBe(1);
+  expect(out.envelope.tasks[0]?.backend_error).toContain(`${settingsFile}: settings SHA-256 changed`);
+  expect(record().lifecycle).toBe("launch-failed");
+  expect(fake.calls().some((c) => c[0] === "tab" && c[1] === "create")).toBe(false);
 });
 // Protects output 4. Fails if a duplicate patch allows tab creation, is blamed
 // on the backend, or later writes to the backend's copy change the record.
@@ -269,12 +303,15 @@ test("legacy worktreeName invokes the Claude postcondition", async () => {
   await expect(be.verifyLaunch(check)).rejects.toThrow("herdr agent get");
   expect(fake.calls().some((c) => c[0] === "agent" && c[1] === "get")).toBe(true);
 });
-// Protects G2. Fails if a tab creation failure loses the hook digest or records a tab.
-test("a failed tab creation preserves hooksSha256 on disk", async () => {
+// Protects G2. Fails if a tab creation failure loses either digest or records a tab.
+test("a failed tab creation preserves both guard digests on disk", async () => {
   fake.script({ createAnswer: "empty-noop" });
   expect((await dispatch(input(), context())).code).toBe(1);
   const r = record();
-  expect(r.preparation["hooksSha256"]).toMatch(/^[0-9a-f]{64}$/);
+  expect(fake.calls().some((c) => c[0] === "tab" && c[1] === "create")).toBe(true);
+  expect(r.preparation).toMatchObject({
+    hooksSha256: digest(join(r.worktree, ".agents/hooks.json")),
+    settingsSha256: digest(r.preparation["settingsFile"] as string),
+  });
   expect(r.created.map((c) => c.kind)).toEqual(["worktree"]);
-  expect(existsSync(join(r.worktree, ".agents/hooks.json"))).toBe(true);
 });
