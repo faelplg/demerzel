@@ -244,11 +244,12 @@ export class HerdrBackend implements Backend {
       const config = this.config.launch?.agy;
       if (config !== undefined) {
         const autoApprove = config.auto_approve_allowlist ?? false;
-        const tabEnv: Record<string, string> = { ...config.env, [guardEnvironment.autoApprove]: autoApprove ? "1" : "0" };
+        const home = this.env["HOME"] ?? "";
+        const tabEnv: Record<string, string> = { ...config.env, HOME: home, [guardEnvironment.autoApprove]: autoApprove ? "1" : "0" };
         for (const name of guardEnvironment.cleared) tabEnv[name] = "";
         if (config.path_prepend?.length) tabEnv["PATH"] = [...config.path_prepend, ...(this.env["PATH"] ? [this.env["PATH"]] : [])].join(":");
         const access = this.facts.access.get(plan.role) ?? null;
-        Object.assign(data, { settingsFile: join(plan.logDir, "agy-settings.json"), guardDir: config.guard_dir, autoApprove, trustedWorkspaces: config.trusted_workspaces ?? [], home: this.env["HOME"] ?? "", access, mode: access === "write" ? null : "plan", tabEnv: Object.keys(tabEnv).sort().map((name) => `${name}=${tabEnv[name]}`) });
+        Object.assign(data, { settingsFile: join(plan.logDir, "agy-settings.json"), guardDir: config.guard_dir, autoApprove, trustedWorkspaces: config.trusted_workspaces ?? [], home, access, mode: access === "write" ? null : "plan", tabEnv: Object.keys(tabEnv).sort().map((name) => `${name}=${tabEnv[name]}`) });
       }
     }
     return { effort, data };

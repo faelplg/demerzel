@@ -486,7 +486,8 @@ labels fails safe as `backend-unavailable`. The scenario records its version. O 
   `onPreparation?: (patch: Record<string, unknown>) => void`.
   `LaunchPlan` carries the registry `logDir` and `role: task.request.role`;
   `LaunchCheck` carries recorded `preparation`. The core initializes the
-  record with its own copy of the data from `prepare`. While launching, the
+  record with its own deep copy of the data from `prepare`, including nested
+  arrays and objects. While launching, the
   callback merges new patch keys, writes the record, and traces `wrote:preparation` before
   returning, with no history event. A repeated key leaves the recorded
   preparation intact in memory and on disk. The callback throws to stop the
@@ -495,8 +496,10 @@ labels fails safe as `backend-unavailable`. The scenario records its version. O 
 - agy `tab create` adds one `--env NAME=VALUE` per pair in name order:
   configured env; `TECBOT_AGY_AUTO_APPROVE=1` or `=0` from autoApprove;
   empty `TECBOT_AGY_SETTINGS`, `TECBOT_AGY_ALLOWLIST`, `TECBOT_AGY_INBOX`,
-  `TECBOT_AGY_GUARD_LOG`; and PATH when path_prepend is configured, joined
-  with `:` before backend PATH. An absent/empty PATH adds no trailing `:`.
+  `TECBOT_AGY_GUARD_LOG`; `HOME=<recorded home>` so the guard hook's `~`
+  and the settings' `.ssh` deny rule use the same home regardless of the
+  server's HOME; and PATH when path_prepend is configured, joined with `:`
+  before backend PATH. An absent/empty PATH adds no trailing `:`.
   Empty guard values are treated as unset by the user's guard. If Z2
   shows herdr refusing empty values, omit the four empty pairs, retain
   auto-approve, and record the inheritance risk as a known limit. Z2 only

@@ -27,17 +27,33 @@ function record(): TaskRecord { return JSON.parse(readFileSync(join(resolveProje
 const input = (role = "radiant-dev", harness = "agy") => ({ task: task({ id, harness, request: { role, pointers: [] } }), humanApproved: false });
 
 // Protects G1-G8. Fails if preparation is absent or recorded after tab creation,
-// or if inherited overrides replace the configured tab environment.
+// or if a later backend HOME or the fake server HOME replaces the recorded home.
 test.each([false, true])("records guard preparation and pins tab environment, auto=%s", async (auto) => {
+  const home = fake.env["HOME"];
+  const laterBackendHome = join(sb.root, "later-backend-home");
+  const serverHome = join(sb.root, "server-home");
+  fake.env["FAKE_HERDR_SERVER_HOME"] = serverHome;
+  const be = backend(auto);
+  const prepare = be.prepare.bind(be);
+  be.prepare = (plan) => {
+    const preparation = prepare(plan);
+    fake.env["HOME"] = laterBackendHome;
+    return preparation;
+  };
   const trace: string[] = [];
-  const out = await dispatch(input(), { ...context(backend(auto)), trace: (s) => trace.push(s) });
+  const out = await dispatch(input(), { ...context(be), trace: (s) => trace.push(s) });
   expect(out.code).toBe(0);
   const r = record(), d = r.preparation;
-  expect(d).toMatchObject({ cli: "agy", autoApprove: auto, access: "write", mode: null, home: sb.env["HOME"] });
+  expect(d).toMatchObject({ cli: "agy", autoApprove: auto, access: "write", mode: null, home });
   expect(d["settingsFile"]).toBe(join(resolveProject(sb.repo, sb.env)!.dir, "logs", id, "agy-settings.json"));
   const observed = JSON.parse(readFileSync(join(sb.root, "observed"), "utf8"));
   expect(observed).toMatchObject({ hooks: true, state: true, settings: true, hooksSha256: d["hooksSha256"] });
-  expect(observed.env).toEqual(["EXTRA=test", "LC_ALL=C", `PATH=/test/shim:${fake.env["PATH"]}`, "TECBOT_AGY_ALLOWLIST=", `TECBOT_AGY_AUTO_APPROVE=${auto ? 1 : 0}`, "TECBOT_AGY_GUARD_LOG=", "TECBOT_AGY_INBOX=", "TECBOT_AGY_SETTINGS="]);
+  expect(observed.clientHome).toBe(laterBackendHome);
+  expect(observed.serverHome).toBe(serverHome);
+  expect(observed.tabHome).toBe(home);
+  const tabEnv = ["EXTRA=test", `HOME=${home}`, "LC_ALL=C", `PATH=/test/shim:${fake.env["PATH"]}`, "TECBOT_AGY_ALLOWLIST=", `TECBOT_AGY_AUTO_APPROVE=${auto ? 1 : 0}`, "TECBOT_AGY_GUARD_LOG=", "TECBOT_AGY_INBOX=", "TECBOT_AGY_SETTINGS="];
+  expect(d["tabEnv"]).toEqual(tabEnv);
+  expect(observed.env).toEqual(tabEnv);
   const preparationWritten = trace.indexOf("wrote:preparation");
   const tabRecorded = trace.indexOf("wrote:created:tab");
   expect(preparationWritten).toBeGreaterThanOrEqual(0);
@@ -46,6 +62,7 @@ test.each([false, true])("records guard preparation and pins tab environment, au
   expect(r.created.map((c) => c.kind)).toEqual(["worktree", "tab", "pane", "agent"]);
   const settings = JSON.parse(readFileSync(d["settingsFile"] as string, "utf8"));
   expect(settings.trustedWorkspaces).toEqual([sb.repo, r.worktree]);
+  expect(settings.permissions.deny).toContain(`write_file(${home}/.ssh)`);
   expect(Object.keys(settings).some((k) => /^tecbot/i.test(k))).toBe(false);
   fake.setAgentStatus(r.agent_name, "done");
   expect((await close({ id, discardWorktree: true }, context())).code).toBe(0);

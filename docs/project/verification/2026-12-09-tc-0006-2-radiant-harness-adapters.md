@@ -296,6 +296,8 @@ contract revision 9.
 | --- | --- |
 | Copilot on `src/core/commands/dispatch.ts:250`. Duplicate preparation keys let launch continue and shared preparation data could overwrite the first value. | Core clones the initial data and throws on a repeated key before merging or writing. Dispatch reports the refusal through `launch_error` as `source: "core"`. The real backend with fake herdr verifies the stop and checks the in-memory and persisted data. Spec 2.5 records the rule. |
 | Copilot on `src/herdr/backend.ts:251`. agy tab env could replace the HOME used by settings and the guard. | Reserve `HOME` in config validation and document it in Spec 2.4 and the README. |
+| Copilot on amendment PR #98, G4. The server can supply a different HOME even when the config name is reserved. | Fix round 2 pins the recorded `home` in the sorted tab environment. Both auto-approval cases verify the settings and the tab use that home after the backend HOME changes and with a different fake server HOME. |
+| Copilot on amendment PR #98, output 4. A shallow copy still shares nested values with the backend. | The round 1 test already mutates a top-level key and a nested array, then checks the in-memory and persisted preparation. Round 2 verifies that a shallow copy fails that test and makes the deep-copy requirement explicit in Spec 2.5. |
 | Minor 1. Ordering assertions accepted a missing first event. | Require both events in the guard trace, fake herdr call log, launch-check tests, isolated scenario and smoke readback before comparing their order. |
 | Minor 2. H5 missed bare or quoted adapter keys and comparisons with the literal on the left. | Use the existing TypeScript AST traversal in `source-contract.test.ts`. Check object keys against all adapter names and efforts and examine both operands of equality and inequality. The optional `agy?:` type member is permitted. |
 | Minor 3. Missing Radiant root caused a `TypeError` in `agy.test.ts`. | Emit the missing-root setup diagnostic and keep the test compatible with the `5318475` red proof. |
@@ -395,3 +397,40 @@ git diff --exit-code 4970434 -- bun.lock package.json tsconfig.json .gitignore .
 The fix round remains `HOLD` for the owner-present agy smoke and orchestrator
 acceptance. The prior green CI was for the reviewed head. The candidate is an
 uncommitted worktree diff and needs integrated CI and committed-head readback.
+
+## Fix round 2
+
+Codex, `gpt-6.2-sol` as assigned in the brief. Baseline `dcd2552`.
+After fetching origin, read the two PR #98 Copilot dispositions in the
+revision 9 amendment at `4df958fe4973c79986cac93f56644f6badf67c60`.
+G4 now records and passes `HOME=<recorded home>` in name order, using the
+same value as the settings' `.ssh` deny rule. Spec 2.5 also records that
+the initial preparation copy includes nested arrays and objects.
+
+| Test in `test/herdr/adapter-launch.test.ts` | Baseline and restored results | Mutation |
+| --- | --- | --- |
+| `records guard preparation and pins tab environment`, both auto-approval settings | On `dcd2552`, exit 1 with two failures at `expect(observed.tabHome).toBe(home)`. The fake tab got `server-home` instead of the recorded `home`. With the fix, both cases pass and the recorded and launched pairs match in name order. | Removed only `HOME: home` from the tab environment. Exit 1, both cases again received `server-home`. |
+| `onPreparation stops the backend on a repeated key and keeps the first value` | The existing round 1 test passed on `dcd2552`, exit 0. It overwrites `hooksSha256` and appends to `tabEnv` after `prepare`, then asserts the first value and unchanged array in memory and on disk. The restored test passes with the existing `structuredClone`. | Replaced `structuredClone(preparation.data)` with a shallow spread. Exit 1 at `not.toContain("BACKEND_LOCAL=1")`. |
+
+Both mutation files were restored byte for byte. Restored SHA-256 values
+were `173c446493ebd47beef240733fca93b1e3c5bf2a60311ce6391c101f15c8f021`
+for `src/herdr/backend.ts` and
+`3c902e72ae146fb79086b48dae9f93a17d99573d34c58398a579c68d1297bb44`
+for `src/core/commands/dispatch.ts`. The final targeted run exited 0
+with 3 passing tests and 0 failures.
+
+### Final verification
+
+| Command | Exit | Key result |
+| --- | --- | --- |
+| `DEMERZEL_RADIANT_ROOT=/Users/fael/workspaces/github/faelplg/radiant bun run check` | 0 | `tsc --noEmit`, 246 core tests with git and Bun only, and 537 herdr/CLI/Radiant tests. Zero failures. |
+| `bun run scenario:herdr` | 1 | Requires `DEMERZEL_RADIANT_ROOT` for adapter facts. |
+| `DEMERZEL_RADIANT_ROOT=/Users/fael/workspaces/github/faelplg/radiant bun run scenario:herdr` | 1, then 0 | The sandbox could not start the isolated server. The authorized socket retry on herdr 0.9.5 passed 33/33 with `ownerSessionsTouched: false` and `sessionDirRemoved: true`. The agy tab command included the recorded `HOME`, and the scenario shim refused all agent starts. |
+| `git diff --check 4970434` | 0 | No whitespace errors. |
+| Section 11 frozen-path `git diff --exit-code 4970434 -- ...` | 0 | Empty diff using the exact argument list above. |
+| Section 11 harness/effort `grep -rnE` in `src/herdr/` | 1 | No matches. |
+| Section 11 private-path `grep -rnE` in `src/` and `test/herdr/fixtures/agy/` | 1 | No matches. |
+| `bun .github/scripts/architecture-drift.ts 4970434 HEAD` | 0 | `PASS: no mapped-source drift (unmapped change or architecture updated).` The check covers committed revisions. |
+
+Status remains `HOLD` pending the owner-present agy smoke, integrated CI,
+and orchestrator acceptance.
