@@ -930,9 +930,13 @@ network, even to an IP address. Because agy asks a human for any call the
 settings do not allow, the guard answers every call with `allow` or `deny`
 (2.7.5). agy's sandbox lets the shell write anywhere under `/tmp`, so no
 task repository, return folder, temporary folder or other file Demerzel
-protects lives under `/tmp`. The guard is installed as today into
-`<task repository>/.agents/hooks.json`, excluded through the task
-repository's own `.git/info/exclude`, and checked by digest at launch and
+protects lives under `/tmp`. agy loads hooks only from
+`<workspace>/.agents/hooks.json` or the owner's global configuration, and
+`--settings` carries none (Tecbot, agy 1.5.23), so the guard's hook
+definition is installed as today into `<task repository>/.agents/hooks.json`,
+pointing to `demerzel guard` outside the repository, excluded through the
+task repository's own `.git/info/exclude`, protected by the `deny` on
+`.agents` and by guard rule 3, and checked by digest at launch and
 `resume`.
 
 The agy shell shim of [faelplg/demerzel#81](https://github.com/faelplg/demerzel/issues/81)
@@ -971,16 +975,22 @@ the owner's agy guard it replaces:
    on agy, any call with `BypassSandbox` true (Frame decision 12).
 3. Any path argument or command text that names an unreadable path or the
    task repository's `.agents/`: deny.
-4. Git that changes state outside the task's own branch: `stash`, `tag`,
+4. A file tool that writes outside the writable set: deny. The guard
+   mirrors the harness's own file rules here, as the owner's agy guard
+   mirrors its hard denies, because on agy a hook's decision can override
+   a settings `deny`: Tecbot saw a hook's `force_ask` turn a settings
+   `deny` into a prompt on agy 1.5.23, and P6 checks whether an `allow`
+   does the same. Shell commands stay bound by the sandbox whatever the
+   hook answers, since rule 2 denies leaving it.
+5. Git that changes state outside the task's own branch: `stash`, `tag`,
    `branch` with `-d`, `-D`, `-f`, `-m` or `-c`, `update-ref`,
    `symbolic-ref`, `remote`, `config`, `worktree`, `reflog expire`,
    `gc --prune`, `replace`, `notes`: deny. In the task repository these
    cannot reach the main repository, but they leave the task in a state
    `collect` does not expect.
-5. In a read role, a file write tool outside the return folder and a
-   command that writes, such as `git commit`, `git add`, `git apply` or a
-   redirection into the task repository: deny.
-6. Otherwise: allow (agy) or no opinion (Claude Code, Codex).
+6. In a read role, a command that writes, such as `git commit`, `git add`,
+   `git apply` or a redirection into the task repository: deny.
+7. Otherwise: allow (agy) or no opinion (Claude Code, Codex).
 
 Each decision appends one line to `logs/<id>/guard.log`: time, tool,
 argument names, decision and reason. Command text is written with every
@@ -1069,7 +1079,7 @@ and goes back to the owner.
 | P3 | `.env*` denial by pattern on each harness | The unreadable set names a pattern, not only folders |
 | P4 | A Keychain read (`security find-generic-password`) denied on each harness | The Keychain has no path |
 | P5 | The agy shim folder outside `/tmp` that agy's sandbox accepts, or `/tmp` with a link check at each launch | [faelplg/demerzel#81](https://github.com/faelplg/demerzel/issues/81) |
-| P6 | agy in interactive mode with the guard answering every call, no plan mode, in both roles; whether agy reloads `.agents/hooks.json` during a session | The guard as the only answer to agy's questions |
+| P6 | agy 1.5.27 in interactive mode with the guard answering every call, no plan mode, in both roles; whether a hook `allow` overrides a settings `deny` for file tools; whether the `deny` on `.agents` also blocks shell writes in a write role; whether agy reloads `.agents/hooks.json` during a session | The guard as the only answer to agy's questions, and its rule 4 |
 | P7 | Which personal instruction files each harness loads under the policy | 2.7.7 |
 | P8 | The environment line in `zsh` and `bash` tab shells, followed by `agent start` | 2.7.4 |
 | P9 | Codex plugins of the owner's configuration disabled per session by `-c` | Plugins can carry hooks and MCP servers |
