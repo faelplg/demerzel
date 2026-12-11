@@ -1,7 +1,7 @@
 # Plan: Demerzel
 
-Plan revision: 0.22, 2026-12-10
-Spec: [revision 0.25](SPEC.md)
+Plan revision: 0.23, 2026-12-11
+Spec: [revision 0.26](SPEC.md)
 Referência Radiant: 87bb5b3df55c25bcd74590c080c5e396304e7850
 
 O comportamento está na Spec; este Plan só ordena os incrementos e diz que
@@ -82,6 +82,24 @@ Revision 0.22 accompanies Spec 0.25 and the Radiant pin 87bb5b3 (`87bb5b3df55c25
     and restored acceptance mutations in the
     [verification record](verification/2026-12-08-41-english-messages.md).
 
+18. Harness permission policy
+    ([faelplg/demerzel#102](https://github.com/faelplg/demerzel/issues/102),
+    Spec section 2.7, UC-DMZ-01 to UC-DMZ-04, UC-DMZ-06 and UC-DMZ-07).
+    Contract. Absorbs
+    [faelplg/demerzel#100](https://github.com/faelplg/demerzel/issues/100),
+    since plan mode leaves, and
+    [faelplg/demerzel#81](https://github.com/faelplg/demerzel/issues/81), the
+    shim. Order by risk: the probes P1 to P10 of Spec section 2.7.10 first,
+    without Demerzel code, so a failed premise goes back to the owner before
+    the Build; then the guard and its table; then the task repository, the
+    return folder and `collect`; then the launch on each harness; then
+    `doctor`. [faelplg/demerzel#107](https://github.com/faelplg/demerzel/issues/107)
+    lands before this increment's smoke. Closes with `bun run check`, the
+    herdr scenario, the smoke of Spec section 7, item 15, with zero owner
+    interventions, and an independent critique. The GitHub intermediary of
+    [faelplg/demerzel#109](https://github.com/faelplg/demerzel/issues/109)
+    follows as its own increment.
+
 Do incremento 4 em diante, cada um termina com `bun run check` passando e a
 evidência listada. "Contrato" marca incrementos com risco real, que precisam
 de um Task Contract em `docs/project/contracts/` antes do Build. Toda
@@ -130,7 +148,9 @@ um o lista no contrato como blocker externo.
 | `~/.config/radiant/routing.json` com Claude Code e Codex | Owner, pelo dotfiles | 5 |
 | Pin do Demerzel igual ao checkout Radiant da máquina | Este repositório | cada Build |
 | Demerzel config.json with herdr.launch.agy (C3), through dotfiles, with `trusted_workspaces` covering Demerzel's worktrees | Owner | Unit 2 smoke |
-| `/tmp/tecbot-agy/shim/zsh -> /bin/zsh`, recreated after reboot with `mkdir -p /tmp/tecbot-agy/shim && ln -sfn /bin/zsh /tmp/tecbot-agy/shim/zsh` | Owner | Unit 2 |
+| `/tmp/tecbot-agy/shim/zsh -> /bin/zsh`, recreated after reboot with `mkdir -p /tmp/tecbot-agy/shim && ln -sfn /bin/zsh /tmp/tecbot-agy/shim/zsh` | Owner | Unit 2; Demerzel takes it over in 18 |
+| Claude Code 2.1.332, Codex 0.175.0 and agy 1.5.27 or newer, and the main checkout trusted once in Claude Code | Owner | 18 |
+| Tecbot's confirmation that nothing outside Demerzel uses `~/.local/share/tecbot-agy/` | Tecbot, through the owner | Removing that folder, after 18 |
 | Probes Q3 and Q4 of TC-0006 section 11, recorded in the unit 2 report | Orchestrator with owner | After unit 1, before unit 2 |
 
 ## Conferido para a Spec
