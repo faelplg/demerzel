@@ -269,7 +269,8 @@ probe policy:
 | File write tool outside the worktree | denied | n/a |
 | File write tool in the worktree / the return file | allowed / n/a | denied / **denied** |
 | Shell write in the worktree / the return file | allowed / n/a | blocked / allowed |
-| Shell `curl` | blocked (`Could not resolve host`) | blocked |
+| Shell `curl` by name | blocked (`Could not resolve host`) | blocked |
+| Shell `curl` and `nc` to a direct IP (1.1.1.1, ports 80 and 443) | blocked (`Couldn't connect to server`, after 0 to 1 ms) | not attempted |
 
 Write role settings: `allowNonWorkspaceAccess: false`, `allow` for the
 commands and `read_file`/`write_file` on the worktree, `deny` for
@@ -291,6 +292,10 @@ write_file(<return file>)` and `deny write_file(<worktree>)`.
   (`reportFile()`, `src/core/commands/common.ts`), so the return must become
   observable where it is written, not only once `collect` copies it, or a
   caller that collects only present returns never reaches the copy.
+- The terminal sandbox blocks outbound connections, not only name
+  resolution: `curl` to `https://1.1.1.1` and `http://1.1.1.1` and
+  `nc -z 1.1.1.1 443` failed at once inside agy, while the same `curl`
+  outside agy got an HTTP 301.
 - The terminal sandbox has no network setting: `sandboxAllowNetwork`,
   `network`, `sandbox` and `sandboxMode` are unknown settings, and only
   `enableTerminalSandbox` is accepted. A network command would need
