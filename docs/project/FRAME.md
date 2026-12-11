@@ -176,15 +176,6 @@ Claude Code 2.1.332, Codex 0.175.0, agy 1.5.27, herdr 0.9.5.
    2026-12-11 after the Frame critique, which showed that a token in the tab
    is a readable secret: a read-only token still exposes private data, and
    one token per project does not scale for the owner.
-11. Owner, 2026-12-11: in an increment of its own after the policy, Demerzel
-    gives agents read access to GitHub through an intermediary that holds
-    one token, kept in the Keychain and never readable by an agent. The
-    tab's `gh` is a stand-in with no credential that forwards each request
-    over a local socket; the intermediary runs it with the real `gh` only if
-    it is a read command and targets the task's repository, and refuses it
-    otherwise with the reason. One token serves every project while each
-    task sees only its own repository. `demerzel doctor` reports the token
-    missing or close to expiry, or not verified when offline.
 5. Owner, 2026-12-11: the task worktree shares the main checkout's `.git`, so
    an agent that can commit can also reach shared refs. Inside its worktree
    an agent creates, edits and deletes files freely, and runs Git on its own
@@ -211,7 +202,6 @@ Claude Code 2.1.332, Codex 0.175.0, agy 1.5.27, herdr 0.9.5.
    plan mode stops being the barrier, and with it the plan approval reply
    ([faelplg/demerzel#100](https://github.com/faelplg/demerzel/issues/100)),
    so a read role runs with no intervention, like a write role.
-
 7. Owner, 2026-12-11: Demerzel sets its policy explicitly at every launch on
    every harness: the policy's permissions, sandbox and guard in Claude
    Code's `--settings`, Codex's sandbox and approval flags, and agy's
@@ -223,7 +213,6 @@ Claude Code 2.1.332, Codex 0.175.0, agy 1.5.27, herdr 0.9.5.
    and never passes a bypass flag. Research: whether herdr can unset a tab
    variable, or Demerzel must blank it or launch through a controlled
    `env -i`.
-
 8. Owner, 2026-12-11, with a review by Tecbot: the pieces in
    `~/.local/share/tecbot-agy/` and `/tmp/tecbot-agy/` move or go.
    - The guard (`agy-guard.py`, its tests, `hooks.json` and installer)
@@ -251,7 +240,6 @@ Claude Code 2.1.332, Codex 0.175.0, agy 1.5.27, herdr 0.9.5.
      `/tmp/tecbot-agy/` stays whole until then, because the current shim
      lives in it. Before removing `~/.local/share/tecbot-agy/`, confirm that
      Tecbot uses nothing there outside Demerzel.
-
 9. Owner, 2026-12-11: the policy is proved in three layers. Guard tests, a
    table of command, role and expected decision, run in `bun run check` on
    every pull request. `demerzel doctor` shows, per harness, whether the
@@ -278,6 +266,22 @@ Claude Code 2.1.332, Codex 0.175.0, agy 1.5.27, herdr 0.9.5.
     from the agents Demerzel launches. Whether a product is reliable and safe
     for its users stays with Radiant's verification and review, not with the
     sandbox or the guard.
+11. Owner, 2026-12-11: in an increment of its own after the policy, Demerzel
+    gives agents read access to GitHub through an intermediary that holds
+    one token, kept in the Keychain and never readable by an agent. The
+    tab's `gh` is a stand-in with no credential that forwards each request
+    over a local socket; the intermediary runs it with the real `gh` only if
+    it is a read command and targets the task's repository, and refuses it
+    otherwise with the reason. One token serves every project while each
+    task sees only its own repository. `demerzel doctor` reports the token
+    missing or close to expiry, or not verified when offline.
+12. Owner, 2026-12-11, after the research found that agy's terminal sandbox
+    has no network setting: agy roles run without network. Network work
+    such as installing dependencies happens in Demerzel's project
+    preparation before the agent starts (TC-0004), and a task that needs
+    network while it works is routed to Claude Code or Codex. Letting the
+    guard approve `BypassSandbox` for network commands was rejected,
+    because an unsandboxed command can also read secrets (decision 4).
 
 ### Challenge
 

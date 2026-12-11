@@ -72,9 +72,28 @@ sibling and its reflog, and `:tmpdir`.
 writable `objects` lets a process delete objects; a Git directory of its own
 per task, borrowing the main repository's objects read-only, removes it.
 
-Not probed yet: how an interactive Codex session launched by herdr selects
-the profile without writing into the owner's `~/.codex`, hooks and hook
-trust, and non-shell tools.
+Selecting the profile without writing into the owner's `~/.codex`: the
+whole profile passes as `-c` overrides, for example
+`-c 'permissions.dz.filesystem={":root"="read", "<worktree>"="write", "<secret>"="deny"}'`,
+`-c permissions.dz.network.enabled=true` and `-c default_permissions=dz`.
+`codex sandbox` honored them, and so did a model session (`codex exec`,
+`gpt-6-luna`, low effort, `approval_policy=never`, clean environment): the
+decoy was unreadable from the shell and from the file reading tool, writes
+outside the worktree failed, writes inside and the network worked, nothing
+asked a human, and the marker never appeared in the output.
+
+The owner's configuration still applied in that session: the Figma MCP
+server started and the owner's `SessionStart` hook ran. `--ignore-user-config`
+exists only on `codex exec`, not on the interactive `codex`. A fresh
+`CODEX_HOME` is not logged in, because the credential is the file
+`~/.codex/auth.json`. Candidates for the Spec: a per-task `CODEX_HOME` that
+holds only a link to that credential, denied to the agent's commands by the
+profile (the Codex process reads it outside the sandbox), or the owner's
+`CODEX_HOME` with the MCP servers and hooks overridden by `-c`, still to be
+proved.
+
+Not probed yet: hooks and hook trust (`--dangerously-bypass-hook-trust`
+exists), and the interactive session launched by herdr.
 
 ## Claude Code 2.1.332
 
