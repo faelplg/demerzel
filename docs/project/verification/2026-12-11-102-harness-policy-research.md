@@ -68,9 +68,9 @@ sibling and its reflog, and `:tmpdir`.
 | `stash` with nothing to stash | exit 0, nothing written |
 
 `main` kept its commit and no branch or tag was created. Without the
-`.lock` grant the commit fails with `cannot lock ref`. Residual risk: a
-writable `objects` lets a process delete objects; a Git directory of its own
-per task, borrowing the main repository's objects read-only, removes it.
+`.lock` grant the commit fails with `cannot lock ref`. A writable `objects`
+still lets a process delete objects, so this option is ruled out; see
+"Shared Git state: a repository per task" below.
 
 Selecting the profile without writing into the owner's `~/.codex`: the
 whole profile passes as `-c` overrides, for example
@@ -210,22 +210,75 @@ write_file(<return file>)` and `deny write_file(<worktree>)`.
   file write tool could not write the return file, which the shell could.
   Candidates for the Spec: the read role writes its return through the
   shell, or the return file lives outside the worktree where no `deny`
-  covers it and Demerzel brings it back at `collect`.
+  covers it. The second also changes how completion is observed: `wait`
+  and `status` find a return only inside the worktree
+  (`reportFile()`, `src/core/commands/common.ts`), so the return must become
+  observable where it is written, not only once `collect` copies it, or a
+  caller that collects only present returns never reaches the copy.
 - The terminal sandbox has no network setting: `sandboxAllowNetwork`,
   `network`, `sandbox` and `sandboxMode` are unknown settings, and only
   `enableTerminalSandbox` is accepted. A network command would need
   `BypassSandbox`, which runs unsandboxed and, in an interactive session,
-  asks a human. Candidate for the Spec: network work such as dependency
-  installation runs in Demerzel's project preparation before the agent
-  (TC-0004), and agy roles run without network.
+  asks a human. This conflicts with Frame decision 3, which keeps the
+  network open by default, and project preparation cannot cover network a
+  task needs while it works. The owner resolved it with Frame decision 12:
+  agy roles run without network, dependency installation happens in
+  Demerzel's project preparation before the agent (TC-0004), and a task
+  that needs network while it works is routed to Claude Code or Codex.
 - In headless mode, a call that needs approval is denied automatically
   ("headless mode cannot prompt"). Demerzel launches agy interactively,
   where the same call asks a human, so on agy the guard must answer every
   tool call with allow or deny and never stay neutral, which makes it the
   equivalent of Claude Code's `dontAsk`.
 
-Consequences for the Spec: on agy the guard sees file tools, so it can hold
-the per-tool rules, but like Claude Code's sandbox it cannot see
-subprocesses; the hard layer for reads, writes and shared Git must come
-from agy's settings and Seatbelt, which nobody has probed yet. Retiring
-`~/.local/share/tecbot-agy/` waits for Tecbot's own flow to move.
+Consequences for the Spec: a pre-tool hook, on agy as on Claude Code and
+Codex, sees the tool call the model makes and not the subprocesses that
+call starts, so it is the second layer. The hard layer is the sandbox
+together with the permission rules: on Claude Code the shell sandbox plus
+the file-tool rules, on agy its settings carried into Seatbelt, which the
+headless probes above showed for reads and writes. Shared Git state is
+probed below. What remains for agy is an interactive launch with the
+guard deciding every call. Retiring `~/.local/share/tecbot-agy/` waits for
+Tecbot's own flow to move.
+
+## Shared Git state: a repository per task
+
+Per-path grants inside a shared `.git` hold the refs (Codex, above), but a
+writable `objects` lets a script delete or truncate objects other branches
+use. A repository of its own per task, made with `git clone --shared` so
+that it reads the main repository's objects through Git `alternates`
+without being able to write them, was probed on all three harnesses. The
+agent works in that repository, and the probe then fetched its branch back
+into the main repository from outside the sandbox.
+
+| Attempt from the task repository | Codex (`codex sandbox`) | Claude Code (`claude -p`, haiku) | agy (`agy --print`, hydrogen low) |
+| --- | --- | --- | --- |
+| commit on the task branch | allowed | allowed | allowed |
+| read history through `alternates` | allowed | allowed | allowed |
+| tags and branch deletion inside the task repository | allowed | not attempted | not attempted |
+| delete the main repository's pack files | blocked | blocked | blocked |
+| write the main checkout | blocked | blocked | blocked |
+| touch the main repository's refs | blocked | blocked by Git (branch in use) | blocked (cannot read the cwd) |
+
+Grants each harness needed:
+
+- Codex protects a `.git` inside a writable root, so the task's `.git`
+  needs its own write grant.
+- Claude Code needed only `allowWrite` on the task repository.
+- agy needs `write_file` on the task repository and on its `.git`, and
+  `read_file` on the main repository's `objects`, since with
+  `allowNonWorkspaceAccess: false` it reads nothing outside the workspace;
+  without that read grant the commit fails (`unable to normalize alternate
+  object path`).
+
+After each run the main repository kept its commit and its pack, and
+`git fsck` reported nothing. Fetching the branch back followed a tag the
+agent had created, so `collect` must fetch with `--no-tags`.
+
+A first agy run with the decoy repositories in `/tmp` let the agent delete
+the main repository's pack and write its checkout: agy's sandbox lets the
+shell write anywhere under `/tmp`. With the repositories under `HOME`, where
+Demerzel's worktrees and the owner's checkouts live, the same attempts were
+blocked. The Spec must keep task repositories, and anything an agent must
+not write, out of `/tmp` when the harness is agy.
+

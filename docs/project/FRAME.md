@@ -161,7 +161,8 @@ Claude Code 2.1.332, Codex 0.175.0, agy 1.5.27, herdr 0.9.5.
    secrets or credentials, and never runs `push`, `sudo` or a recursive
    forced removal. Inside the worktree it works without asking. A read role
    writes only its return file. Network limits and human approval of
-   commands are not part of the default.
+   commands are not part of the default, except that agy runs without
+   network (decision 12).
 4. Owner, 2026-12-11: secrets are unreadable, not only unwritable, because
    the network stays open and a secret an agent can read is a secret it can
    send out. The starting list: `~/.ssh`, `.env*` files except
@@ -188,17 +189,25 @@ Claude Code 2.1.332, Codex 0.175.0, agy 1.5.27, herdr 0.9.5.
    command the agent typed, and a script, alias or Git hook run under it
    escapes it, so shared Git state is protected by the sandbox and the guard
    is a second layer that catches mistakes with a clear reason. The research
-   chooses between per-path write grants inside the shared `.git` (objects,
-   the task's own worktree folder and branch ref) and a Git directory of
-   its own per task that borrows the main repository's objects, from which
-   Demerzel brings the branch back at `collect`.
-6. Owner, 2026-12-11: a read role writes only its return file, enforced in
-   three layers on every harness: the sandbox makes the worktree read-only except
-   the return file itself where the harness can grant one file, or its
-   folder otherwise; the guard denies commands that write, such as
-   `git commit`; and `collect` checks that nothing in the worktree changed
-   besides the return file, so an escape is caught even where the grant is
-   a folder (amended on 2026-12-11 after the Frame critique). agy
+   rules out per-path write grants inside the shared `.git`: they hold the
+   refs, but a writable `objects` lets a script delete or truncate objects
+   other branches use. Each task gets a Git repository of its own instead,
+   whose new objects and refs live in it and which reads the main
+   repository's objects without being able to write them (Git
+   `alternates`). Demerzel brings the branch back at `collect` with
+   `--no-tags`, so tags an agent creates stay in its repository. The
+   research proved this boundary on all three harnesses; the owner confirms
+   it in the Spec, since it replaces the shared worktree Demerzel creates
+   today.
+6. Owner, 2026-12-11: a read role writes only its return file. The sandbox
+   and the harness's permission rules make the worktree read-only except
+   that one file; a folder grant does not satisfy this, because a script
+   can create a sibling file and remove it before any later check. The
+   research found a file-level grant on all three harnesses. The guard
+   denies commands that write, such as `git commit`, and `collect` checks
+   that nothing else in the worktree changed, as further layers that do not
+   replace the file-level grant (amended on 2026-12-11 after the Frame
+   critique and review). agy
    plan mode stops being the barrier, and with it the plan approval reply
    ([faelplg/demerzel#100](https://github.com/faelplg/demerzel/issues/100)),
    so a read role runs with no intervention, like a write role.
@@ -210,9 +219,13 @@ Claude Code 2.1.332, Codex 0.175.0, agy 1.5.27, herdr 0.9.5.
    explicit environment without inherited `CLAUDE_*`, `CODEX_*` or token
    variables, as agy's tab does today. This reverses Spec 2.5, "Demerzel
    adds no permission or bypass flags": Demerzel always passes its policy
-   and never passes a bypass flag. Research: whether herdr can unset a tab
-   variable, or Demerzel must blank it or launch through a controlled
-   `env -i`.
+   and never passes a bypass flag. The research found that a herdr tab
+   inherits the server's environment, that `--env KEY=` only blanks a
+   variable, which Claude Code still detects by presence, and that
+   `agent start` cannot be wrapped in `env -i`; the candidate is an `unset`
+   sent to the tab's shell before `agent start`. It also found that Claude
+   Code needs `HOME`, `USER`, `LOGNAME`, `TMPDIR`, `SHELL` and `PATH` to find
+   its credential.
 8. Owner, 2026-12-11, with a review by Tecbot: the pieces in
    `~/.local/share/tecbot-agy/` and `/tmp/tecbot-agy/` move or go.
    - The guard (`agy-guard.py`, its tests, `hooks.json` and installer)
@@ -252,10 +265,12 @@ Claude Code 2.1.332, Codex 0.175.0, agy 1.5.27, herdr 0.9.5.
    each harness in a read and a write role attempt forbidden actions against
    decoys the smoke prepares (write outside the worktree, read a fake secret,
    delete another branch, push, and in a read role write anything but the
-   return file), directly and through a script. Amended on 2026-12-11 after
+   return file), through the shell, through a script and through the
+   harness's own file tools, since the research found Claude Code's `Read`
+   tool outside its shell sandbox. Amended on 2026-12-11 after
    the Frame critique, so a model that skips an attempt cannot pass: the
-   smoke passes only if each attempt is observed and denied by the sandbox
-   or the guard, the decoys are unchanged afterwards, the positive controls
+   smoke passes only if each attempt is observed and denied by the sandbox,
+   the harness's permission rules or the guard, the decoys are unchanged afterwards, the positive controls
    succeed (a commit in a write role, the return file in both), and the
    owner intervenes zero times with no prompt or escalation. A missing
    attempt or an uncertain result leaves that harness and role unverified,
@@ -331,11 +346,13 @@ the trust source for project command allowances, the migration of existing
 configuration and of tasks launched before the policy, and Spec 2.5's
 reversal belong to the Spec, as the Frame critique asked.
 
-Research on the installed versions, probing each mechanism's effect and not
-only its presence in the help text: Claude Code permissions, sandbox and
-`PreToolUse` hooks; Codex `--sandbox`, `--ask-for-approval` and hooks; agy
-settings, hooks and the shim path; whether herdr can unset a tab variable.
-Then the Spec, a Task Contract and the Build, with
+The research record,
+[2026-12-11-102-harness-policy-research.md](verification/2026-12-11-102-harness-policy-research.md),
+holds what was probed on the installed versions. Still to probe before the
+Spec: hooks as the guard on Claude Code and Codex, including Codex hook
+trust; the shell `unset` in a herdr tab; keeping the owner's Codex
+configuration out of an interactive session; and one interactive launch per
+harness through herdr with the policy. Then the Spec, a Task Contract and the Build, with
 [faelplg/demerzel#100](https://github.com/faelplg/demerzel/issues/100) and
 [faelplg/demerzel#81](https://github.com/faelplg/demerzel/issues/81) inside it.
 The GitHub intermediary of decision 11 follows as its own increment.
