@@ -222,8 +222,9 @@ Claude Code 2.1.332, Codex 0.175.0, agy 1.5.27, herdr 0.9.5.
    and never passes a bypass flag. The research found that a herdr tab
    inherits the server's environment, that `--env KEY=` only blanks a
    variable, which Claude Code still detects by presence, and that
-   `agent start` cannot be wrapped in `env -i`; the candidate is an `unset`
-   sent to the tab's shell before `agent start`. It also found that Claude
+   `agent start` cannot be wrapped in `env -i`, and proved that an `unset`
+   sent to the tab's shell before `agent start` removes the variable from
+   the agent's process. It also found that Claude
    Code needs `HOME`, `USER`, `LOGNAME`, `TMPDIR`, `SHELL` and `PATH` to find
    its credential.
 8. Owner, 2026-12-11, with a review by Tecbot: the pieces in
@@ -348,11 +349,15 @@ reversal belong to the Spec, as the Frame critique asked.
 
 The research record,
 [2026-12-11-102-harness-policy-research.md](verification/2026-12-11-102-harness-policy-research.md),
-holds what was probed on the installed versions. Still to probe before the
-Spec: hooks as the guard on Claude Code and Codex, including Codex hook
-trust; the shell `unset` in a herdr tab; keeping the owner's Codex
-configuration out of an interactive session; and one interactive launch per
-harness through herdr with the policy. Then the Spec, a Task Contract and the Build, with
+holds what was probed on the installed versions: the containment of each
+harness, the per-task Git repository, the shell `unset` in a herdr tab,
+hooks as the guard on Claude Code and Codex (with Codex hook trust passed
+per session), the owner's Codex hooks and MCP servers switched off per
+session, and interactive launches of Claude Code and Codex through herdr.
+Left to the Spec's own verification: the folder trust step of each
+harness, Claude Code's `WorktreeCreate` transition under the sandbox, the
+owner's Codex global instructions and plugins, and an interactive agy launch
+with plan mode off and the guard deciding every call. Then the Spec, a Task Contract and the Build, with
 [faelplg/demerzel#100](https://github.com/faelplg/demerzel/issues/100) and
 [faelplg/demerzel#81](https://github.com/faelplg/demerzel/issues/81) inside it.
 The GitHub intermediary of decision 11 follows as its own increment.

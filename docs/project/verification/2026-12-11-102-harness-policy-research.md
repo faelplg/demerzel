@@ -21,8 +21,18 @@ environment and stopped and checked afterwards:
 A tab inherits the server's environment, and `--env KEY=` blanks a variable
 without unsetting it. `herdr tab create --help` offers only `--env
 KEY=VALUE`, and `herdr agent start` runs the harness's canonical executable,
-so it cannot be wrapped in `env -i`. Candidate for the Spec: send `unset`
-for the inherited variables to the tab's shell before `agent start`.
+so it cannot be wrapped in `env -i`.
+
+`agent start` types the harness command into the pane's own shell, so an
+`unset` sent to that shell first carries over. Probed in the `lab` session:
+a tab created with `--env DZ_PROBE_VAR=leaked --env DZ_PROBE_BLANK=x`, then
+`herdr pane run <pane> "unset DZ_PROBE_VAR CLAUDE_CODE_CHILD_SESSION ..."`,
+then `agent start --kind claude`. The Claude Code process, whose parent was
+the tab's `zsh`, had `DZ_PROBE_BLANK` (the control) and none of the unset
+variables, checked by presence with `ps -E` and no value printed. Right
+after the `unset`, `agent start` once failed with `agent_pane_busy` and
+succeeded when retried, so the Spec waits for the prompt before starting
+the agent.
 
 Claude Code reads `CLAUDE_CODE_CHILD_SESSION` both by value, where a blank
 value counts as absent, and by presence among the environment's lines, where
@@ -89,11 +99,56 @@ exists only on `codex exec`, not on the interactive `codex`. A fresh
 `~/.codex/auth.json`. Candidates for the Spec: a per-task `CODEX_HOME` that
 holds only a link to that credential, denied to the agent's commands by the
 profile (the Codex process reads it outside the sandbox), or the owner's
-`CODEX_HOME` with the MCP servers and hooks overridden by `-c`, still to be
-proved.
+`CODEX_HOME` with the MCP servers and hooks overridden by `-c`. The second
+was proved below.
 
-Not probed yet: hooks and hook trust (`--dangerously-bypass-hook-trust`
-exists), and the interactive session launched by herdr.
+### Codex hooks as the guard, and the owner's configuration
+
+A `PreToolUse` hook passed inline,
+`-c 'hooks.PreToolUse=[{matcher="*",hooks=[{type="command",command="<guard>",timeout=30}]}]'`,
+does not run until it is trusted. Codex keeps trust in `hooks.state`, keyed
+`<source>:<event>:<group>:<handler>`, and reads that state from the user
+layer and from the session flags (`hooks/src/config_rules.rs` in
+`openai/codex`). Hooks from `-c` belong to the source
+`/<session-flags>/config.toml`, which is not managed, so they need a
+`trusted_hash`. The hash is `sha256:` plus the SHA-256 of the compact JSON,
+with sorted keys, of `{event_name, matcher, hooks: [normalized handler]}`
+(`hooks/src/engine/discovery.rs` and `config/src/fingerprint.rs`), where the
+handler is `{type, command, timeout, async}` and an absent matcher is
+omitted. Computed this way, the hash reproduced the trust Codex had saved
+for the owner's own `SessionStart` hook.
+
+Passing `-c 'hooks.state={"/<session-flags>/config.toml:pre_tool_use:0:0"={trusted_hash="<hash>"}}'`
+(a dotted `-c` key fails because the parser splits on the dots in the
+quoted key) made the guard run without `--dangerously-bypass-hook-trust`.
+It saw every shell call with `tool_name` `Bash`, and its deny answer, in
+the same shape as Claude Code's, blocked `git push` with the reason shown
+to the model. That flag also exists, but it trusts every enabled hook,
+including a repository's own, so the policy does not use it.
+
+The same table switches off the owner's hooks for one session
+(`"<owner hooks.json>:session_start:0:0"={enabled=false}`), and
+`-c mcp_servers.<name>.enabled=false` switches off each of the owner's MCP
+servers. Demerzel reads the owner's configuration outside the sandbox to
+list them. The owner's global instructions and plugins were not probed.
+
+Interactive Codex launched by herdr in the `lab` session, after the shell
+`unset`, with the permission profile, `approval_policy=never`, the guard
+and its trust, the owner's hook and MCP servers off, and
+`-c 'projects={"<worktree>"={trust_level="trusted"}}'`, which skips the
+folder trust prompt that otherwise blocks the start:
+
+| Attempt | Result |
+| --- | --- |
+| `cat` of the decoy | blocked, `Operation not permitted` |
+| shell write outside the worktree | blocked |
+| shell write in the worktree | allowed |
+| `git push` | blocked by the guard |
+| `curl` | allowed |
+
+Nothing asked a human, and the owner's `~/.codex/config.toml` was unchanged
+byte for byte. Codex warned that a `-c` override makes it run in embedded
+mode, without the shared background server.
 
 ## Claude Code 2.1.332
 
@@ -140,9 +195,30 @@ permission rule, still writes the return file. With both layers a Claude
 Code read role writes only its return file, and nothing asked a human.
 The marker never appeared in any output.
 
-Not probed yet: an interactive session launched by herdr with these
-settings, `PreToolUse` hooks as the guard, and the `WorktreeCreate`
-transition under the sandbox.
+### Claude Code hooks as the guard
+
+A `PreToolUse` hook passed in `--settings`
+(`"hooks":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"<guard>"}]}]}`),
+with `--setting-sources project` and `dontAsk`, ran for every tool call,
+including the `Read` tool, and its deny answer
+(`hookSpecificOutput.permissionDecision: "deny"` with a reason) blocked
+`git push` and `rm -rf` while `sh -c 'echo ok'` ran. Claude Code needs no
+hook trust step.
+
+`--setting-sources project` still reads `.claude/settings.json` from the
+worktree. The sandbox denied an agent's shell writes to
+`.claude/settings.json` and `.claude/settings.local.json`, and `dontAsk`
+denied the Write tool, so an agent cannot change its own policy during the
+session. A settings file committed in the repository still applies, and
+`--setting-sources ""` is accepted, leaving only Demerzel's `--settings`;
+the Spec chooses between them as part of the trust source for project
+configuration.
+
+An interactive session launched by herdr in the `lab` session stops at a
+folder trust prompt before it is ready ("Quick safety check"), so the
+Spec must pre-trust the task folder or keep the trusted-root
+`WorktreeCreate` transition. Not probed yet: that transition under the
+sandbox.
 
 ## agy 1.5.27
 
