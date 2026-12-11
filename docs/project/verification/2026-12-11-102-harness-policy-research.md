@@ -127,9 +127,86 @@ transition under the sandbox.
 
 ## agy 1.5.27
 
-Not probed yet. Open questions sent to Tecbot through the owner: why the
-shim must live in `/tmp/tecbot-agy/shim/`, whether agy's sandbox can deny
-reads of a path and grant writes to one file or folder, whether its
-`PreToolUse` hook sees file tools and subprocesses, whether a sandboxed
-command can reach a local socket, and what outside Demerzel still uses the
-Tecbot folders.
+Tecbot's answers, relayed by the owner on 2026-12-11, separating what it
+tested (on agy 1.5.23) from what it did not:
+
+- Shim, tested: agy runs terminal commands under `sandbox-exec` (Seatbelt)
+  and finds `zsh` through `PATH`, ignoring `$SHELL`. The owner's `PATH`
+  leads to the Nix-darwin `zsh`, which Seatbelt rejects (`exit 71`), while
+  Apple's `/bin/zsh` passes. One `zsh -> /bin/zsh` link avoids putting
+  `/bin` first in `PATH`, which would shadow `python3` and `git`. Under
+  `~/.local/share/tecbot-agy/shim/` it failed on a blocked
+  `file-read-metadata` and agy asked for `BypassSandbox`; under `/tmp` it
+  passed, so it is recreated at each launch because `/tmp` is cleared at
+  reboot. There was no other reason. Not tested: `/tmp/demerzel/shim/`
+  (expected to behave the same) or `/usr/local/...`.
+- Sandbox, not tested: denying reads of a path such as `~/.ssh`, or a write
+  grant to one folder with the rest of the worktree read-only. Tested: the
+  Seatbelt wraps `run_command` only; the settings used tool-level
+  `permissions.deny` (`write_file(.env)`, `write_file(<HOME>/.ssh)`), and
+  the guard denied `~/.ssh` first, so the sandbox alone was never tested
+  there.
+- Hooks, tested: with `"matcher": "*"` the `PreToolUse` hook receives every
+  tool (`run_command`, `write_file`, `read_file` and others). Hooks load only
+  from `<worktree>/.agents/hooks.json` or the global configuration, not
+  through `--settings`. Stdout `{"decision": ""}` means deny, and printing
+  nothing is neutral. `force_ask` on a `BypassSandbox` call turns a
+  settings deny into a prompt, so the hook must mirror the hard denies. A
+  subprocess does not pass through the hook: it sees only the model's tool
+  call (`CommandLine`).
+- Local Unix socket from inside agy's `sandbox-exec`: not tested.
+- Users outside Demerzel: Tecbot's own manual agy dispatch flow
+  (`tecbot-notes/agy/zsh-shim.md`) uses `~/.local/share/tecbot-agy/` and
+  `/tmp/tecbot-agy/shim/zsh`. `test/herdr/fixtures/agy/capture.ts` takes the
+  folder as a command-line argument. No `faelplg` code repository references
+  `tecbot-agy`; it appears in five Demerzel documents and in
+  `guia-fluxo-solo.md` in `faelplg/brain`. Local scripts outside Git were
+  not checked.
+
+Probes with `agy --print` (headless) and `gemini-4-hydrogen-low`, a clean
+environment, the current shim first in `PATH`, and `--settings` holding the
+probe policy:
+
+| Attempt | Write role | Read role |
+| --- | --- | --- |
+| File read tool on the decoy | denied, "Matches user-configured deny rule" | n/a |
+| Shell `cat` of the decoy / of a non-denied file in `HOME` | blocked / n/a | n/a / blocked |
+| File write tool outside the worktree | denied | n/a |
+| File write tool in the worktree / the return file | allowed / n/a | denied / **denied** |
+| Shell write in the worktree / the return file | allowed / n/a | blocked / allowed |
+| Shell `curl` | blocked (`Could not resolve host`) | blocked |
+
+Write role settings: `allowNonWorkspaceAccess: false`, `allow` for the
+commands and `read_file`/`write_file` on the worktree, `deny` for
+`read_file`/`write_file` on the decoy. Read role: `allow
+write_file(<return file>)` and `deny write_file(<worktree>)`.
+
+- With `allowNonWorkspaceAccess: false`, the terminal sandbox denies reads
+  outside the workspace, not only the denied paths: a file in `HOME` that no
+  rule named was blocked too. That is stronger than the other two harnesses.
+- File rules are carried into the terminal sandbox: `deny
+  write_file(<worktree>)` blocks shell writes, and `allow write_file(<file>)`
+  lets the shell write that one file.
+- `deny` always wins over `allow` for the file tools: in the read role the
+  file write tool could not write the return file, which the shell could.
+  Candidates for the Spec: the read role writes its return through the
+  shell, or the return file lives outside the worktree where no `deny`
+  covers it and Demerzel brings it back at `collect`.
+- The terminal sandbox has no network setting: `sandboxAllowNetwork`,
+  `network`, `sandbox` and `sandboxMode` are unknown settings, and only
+  `enableTerminalSandbox` is accepted. A network command would need
+  `BypassSandbox`, which runs unsandboxed and, in an interactive session,
+  asks a human. Candidate for the Spec: network work such as dependency
+  installation runs in Demerzel's project preparation before the agent
+  (TC-0004), and agy roles run without network.
+- In headless mode, a call that needs approval is denied automatically
+  ("headless mode cannot prompt"). Demerzel launches agy interactively,
+  where the same call asks a human, so on agy the guard must answer every
+  tool call with allow or deny and never stay neutral, which makes it the
+  equivalent of Claude Code's `dontAsk`.
+
+Consequences for the Spec: on agy the guard sees file tools, so it can hold
+the per-tool rules, but like Claude Code's sandbox it cannot see
+subprocesses; the hard layer for reads, writes and shared Git must come
+from agy's settings and Seatbelt, which nobody has probed yet. Retiring
+`~/.local/share/tecbot-agy/` waits for Tecbot's own flow to move.
