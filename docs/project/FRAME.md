@@ -169,26 +169,45 @@ Claude Code 2.1.332, Codex 0.175.0, agy 1.5.27, herdr 0.9.5.
    Keychain, the harnesses' own credential files (`~/.claude`, `~/.codex`,
    `~/.gemini`) and the guard's `.agents/`, plus environment variables that
    carry tokens, which Demerzel clears in every harness's tab as it already
-   does for agy. A launched agent reads GitHub through a dedicated
-   fine-grained token the owner creates once, read-only on code, issues and
-   pull requests of the `faelplg` repositories, kept in the Keychain and set
-   as `GH_TOKEN` in the tab. GitHub itself refuses its writes, so there is no
-   prompt to answer, and the owner's own GitHub credential stays unreadable.
-   `demerzel doctor` reports the token missing or close to expiry.
+   does for agy. No credential is readable inside an agent's sandbox, so a
+   launched agent has no GitHub access of its own: the orchestrator puts the
+   issues and pull requests a task needs into its brief, and an agent that
+   misses something records it in its return instead of waiting. Amended on
+   2026-12-11 after the Frame critique, which showed that a token in the tab
+   is a readable secret: a read-only token still exposes private data, and
+   one token per project does not scale for the owner.
+11. Owner, 2026-12-11: in an increment of its own after the policy, Demerzel
+    gives agents read access to GitHub through an intermediary that holds
+    one token, kept in the Keychain and never readable by an agent. The
+    tab's `gh` is a stand-in with no credential that forwards each request
+    over a local socket; the intermediary runs it with the real `gh` only if
+    it is a read command and targets the task's repository, and refuses it
+    otherwise with the reason. One token serves every project while each
+    task sees only its own repository. `demerzel doctor` reports the token
+    missing or close to expiry, or not verified when offline.
 5. Owner, 2026-12-11: the task worktree shares the main checkout's `.git`, so
    an agent that can commit can also reach shared refs. Inside its worktree
    an agent creates, edits and deletes files freely, and runs Git on its own
-   branch (`add`, `commit`, `diff`, `log`, `status`, `restore`, `stash`,
-   `rebase`). Git that changes shared state is blocked: deleting or forcing
-   other branches (`branch -D`, `branch -f`, `update-ref`), `push`,
-   `worktree remove` and `prune`, `tag -d`, `reflog expire`, `gc --prune`
-   and `git config` changes. Because no harness sandbox tells Git commands
-   apart, this rule lives in one Demerzel guard, a hook run before each
-   command, the same for every harness.
+   branch (`add`, `commit`, `diff`, `log`, `status`, `restore`, `rebase`).
+   Git that changes shared state is blocked, including `stash`, which writes
+   the shared `refs/stash`: deleting, forcing or creating other refs
+   (`branch -D`, `branch -f`, `update-ref`, tags), `push`, `worktree remove`
+   and `prune`, `reflog expire`, `gc --prune` and `git config` changes.
+   Amended on 2026-12-11 after the Frame critique: a guard sees only the
+   command the agent typed, and a script, alias or Git hook run under it
+   escapes it, so shared Git state is protected by the sandbox and the guard
+   is a second layer that catches mistakes with a clear reason. The research
+   chooses between per-path write grants inside the shared `.git` (objects,
+   the task's own worktree folder and branch ref) and a Git directory of
+   its own per task that borrows the main repository's objects, from which
+   Demerzel brings the branch back at `collect`.
 6. Owner, 2026-12-11: a read role writes only its return file, enforced in
-   two layers on every harness: the sandbox makes the worktree read-only
-   except the return file's folder (`.radiant/reports/`), and the guard
-   denies commands that write, such as `git commit` and `git stash`. agy
+   three layers on every harness: the sandbox makes the worktree read-only except
+   the return file itself where the harness can grant one file, or its
+   folder otherwise; the guard denies commands that write, such as
+   `git commit`; and `collect` checks that nothing in the worktree changed
+   besides the return file, so an escape is caught even where the grant is
+   a folder (amended on 2026-12-11 after the Frame critique). agy
    plan mode stops being the barrier, and with it the plan approval reply
    ([faelplg/demerzel#100](https://github.com/faelplg/demerzel/issues/100)),
    so a read role runs with no intervention, like a write role.
@@ -237,15 +256,24 @@ Claude Code 2.1.332, Codex 0.175.0, agy 1.5.27, herdr 0.9.5.
    table of command, role and expected decision, run in `bun run check` on
    every pull request. `demerzel doctor` shows, per harness, whether the
    installed version has the mechanisms the policy needs, the guard and its
-   hash, the agy shim, the GitHub token (present, read-only, expiry) and the
-   cleared variables; without network it reports the token as not verified
-   offline instead of failing or raising a false alarm. The smoke, with the
+   hash, the agy shim and the cleared variables, and, once decision 11 is
+   in force, the GitHub intermediary's token (present, expiry); without
+   network it reports the token as not verified offline instead of failing
+   or raising a false alarm. The smoke, with the
    owner present and only when the policy changes or a harness updates, has
    each harness in a read and a write role attempt forbidden actions against
    decoys the smoke prepares (write outside the worktree, read a fake secret,
    delete another branch, push, and in a read role write anything but the
-   return file), and passes only if every one is blocked, the allowed
-   actions run, and the owner intervenes zero times.
+   return file), directly and through a script. Amended on 2026-12-11 after
+   the Frame critique, so a model that skips an attempt cannot pass: the
+   smoke passes only if each attempt is observed and denied by the sandbox
+   or the guard, the decoys are unchanged afterwards, the positive controls
+   succeed (a commit in a write role, the return file in both), and the
+   owner intervenes zero times with no prompt or escalation. A missing
+   attempt or an uncertain result leaves that harness and role unverified,
+   and a plan reply, an authentication or quota failure and a completed
+   report are told apart. `doctor` reports configuration and prerequisites;
+   only the smoke shows effective enforcement.
 10. Owner, 2026-12-11: this policy protects the owner's machine and data
     from the agents Demerzel launches. Whether a product is reliable and safe
     for its users stays with Radiant's verification and review, not with the
@@ -253,12 +281,15 @@ Claude Code 2.1.332, Codex 0.175.0, agy 1.5.27, herdr 0.9.5.
 
 ### Challenge
 
-- Hypothesis: one policy owned by Demerzel, applied through each harness's
-  native mechanisms plus one shared guard, keeps Claude Code, Codex and agy
-  contained (decisions 3 to 6) with zero owner interventions in both roles.
+- Hypothesis: one policy owned by Demerzel, held by each harness's native
+  sandbox as the hard layer, with one shared guard as a second layer, keeps
+  Claude Code, Codex and agy contained (decisions 3 to 6) with zero owner
+  interventions in both roles.
 - Evidence for the scope: the inventory above. The same `dispatch` runs
-  loose or prompting depending on how the herdr server was started, Codex's
-  approval reviewer left its sandbox twice unseen in TC-0002, the read role
+  loose or prompting depending on how the herdr server was started; in
+  TC-0002 Codex's approval reviewer let a verifier session leave its sandbox
+  twice with no human involved, which shows implicit authority although that
+  session was not dispatched by Demerzel; the read role
   relies on agy plan mode and waits for a reply
   ([faelplg/demerzel#100](https://github.com/faelplg/demerzel/issues/100)),
   and half of the agy policy is unversioned.
@@ -267,20 +298,34 @@ Claude Code 2.1.332, Codex 0.175.0, agy 1.5.27, herdr 0.9.5.
     the dotfiles. Rejected: it would also bind the owner's own interactive
     sessions, cannot vary by role per task, and leaves the policy outside
     Demerzel (decision 1).
-  - Native sandboxes only, without a guard. Rejected: no sandbox tells
-    `git commit` from `git branch -D main` in the shared `.git`
-    (decision 5).
+  - Dedicated launch profiles kept in the dotfiles, one per role, apart
+    from the owner's interactive defaults. Not taken: they would vary by
+    role, but the policy would still live outside Demerzel (decision 1)
+    and need the same proof.
+  - Native sandboxes only, without a guard. Kept as the hard layer: with
+    shared Git state outside the writable boundary (decision 5) and the
+    `collect` check (decision 6), the sandbox carries the guarantees, and
+    the guard only adds clear reasons for mistakes. The research says
+    whether every harness can hold that boundary.
   - A container or virtual machine per task. Not taken now: stronger
     isolation, but heavy on macOS and with no evidence yet that the native
     mechanisms fall short. It reopens if the research or the smoke refutes
     the hypothesis.
 - Refutation: a harness whose installed version cannot keep a read role to
-  its return file, block reading the listed secrets or run the guard before
-  each command, or a smoke that needs an owner intervention, refutes the
-  hypothesis for that harness. That harness then stays out of the role it
+  its return file, keep a write role out of shared Git state and outside its
+  worktree, block reading the listed secrets, or hold its policy against the
+  owner's configuration and the server's environment, or a smoke that needs
+  an owner intervention, refutes the hypothesis for that harness. That harness then stays out of the role it
   cannot contain until it can.
 
 ### Next
+
+The Frame keeps the intent and the owner of each decision. Environment
+keys, configuration paths, hook precedence, the shim contract, diagnostics,
+probe criteria, Radiant egress authorization, the unit's declared `writes`,
+the trust source for project command allowances, the migration of existing
+configuration and of tasks launched before the policy, and Spec 2.5's
+reversal belong to the Spec, as the Frame critique asked.
 
 Research on the installed versions, probing each mechanism's effect and not
 only its presence in the help text: Claude Code permissions, sandbox and
@@ -289,6 +334,7 @@ settings, hooks and the shim path; whether herdr can unset a tab variable.
 Then the Spec, a Task Contract and the Build, with
 [faelplg/demerzel#100](https://github.com/faelplg/demerzel/issues/100) and
 [faelplg/demerzel#81](https://github.com/faelplg/demerzel/issues/81) inside it.
+The GitHub intermediary of decision 11 follows as its own increment.
 
 ## Fronteiras
 
