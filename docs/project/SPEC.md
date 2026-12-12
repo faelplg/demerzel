@@ -103,9 +103,11 @@ type Request = {
 
 Labels seguem `^[a-z][a-z0-9-]{0,31}$`. Um path com quebra de linha, um path
 inexistente ou uma ref fora do formato é recusa. O texto final é o texto fixo,
-o ID da tarefa, o papel, os pointers e o `returnPath`, e é gravado no registro.
-Since revision 0.26, the request carries the absolute path of the return file
-in the task's return folder instead of `returnPath` (section 2.7.3).
+o ID da tarefa, o papel, os pointers e o caminho de retorno, e é gravado no
+registro. The return path in the text depends on the task: a legacy task
+(section 2.7.9) carries `returnPath`, relative to its worktree; a policy
+task carries the absolute path of the return file in its return folder
+(section 2.7.3), never `returnPath`, which only `collect` uses to deliver.
 
 ### 2.3 Registro
 
@@ -656,9 +658,11 @@ Since revision 0.26, step 1 creates the task repository of section 2.7.2
 instead of a worktree, with the same rules on hooks, filters, the project
 lock and failures, and step 6 adds the checks listed there:
 
-1. The core creates the branch and the worktree for every harness with
+1. For a legacy task, the core creates the branch and the worktree for
+   every harness with
    `git -C <project> -c core.hooksPath=<an empty folder> worktree add -b <branch> <path> <commit base>`,
-   and records both in `created`. No Git hook runs, so `.demerzel.json` is
+   and records both in `created`. A policy task never uses `worktree add`:
+   it runs the creation sequence of section 2.7.2 instead. No Git hook runs, so `.demerzel.json` is
    the one declared place for setup; checkout filters, such as a Git LFS
    smudge, still run as configured, because they are part of what checking
    out the commit means. A filter's command comes from the user's Git
@@ -930,7 +934,10 @@ The settings file holds:
   `/private/tmp/claude-<uid>` with its `/tmp` alias, because the sandbox
   lets a session write its working folder and sets the shell's `TMPDIR`
   to that shared folder, and the research saw `denyWrite` win over both;
-  no `network.allowUnixSockets` entry; and the network rule P2 proves.
+  no `network.allowUnixSockets` entry; and `network.allowedDomains: ["*"]`,
+  which left the network open in the probes of 2026-12-12. P2 proves that
+  rule under `dontAsk`; if it does not hold, the owner decides again
+  before the Build.
   The shared-folder deny made each command print an error about its
   working-folder file there and once reported a successful script as exit
   1; P1 settles whether that misleads the agent, and a shared folder that
@@ -1102,7 +1109,13 @@ main checkout's working tree holds `.claude/settings.json` or
 found and why it matters; `next` says to remove it from the project or the
 main checkout and dispatch again. The `.mcp.json` of a project is not
 refused, because `--strict-mcp-config` and Codex's own configuration leave
-it unused. Accepting a reviewed file is a later decision, for example a
+it unused. A committed preparation command can create these files after
+that check, so after the preparation and before `agent start` the core
+looks again for every listed path in the task repository's working tree,
+tracked, untracked or ignored, and, for Claude Code, in the main checkout.
+A file found then fails the launch (`launch-failed`, reason
+`repository-harness-config`) before the agent starts, since effects already
+exist. Accepting a reviewed file is a later decision, for example a
 digest the owner records in `.demerzel.json`.
 
 #### 2.7.7 The owner's personal configuration
