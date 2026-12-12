@@ -746,6 +746,18 @@ not keep what an agent reads from leaving over the open network (Frame
 decision 4): a task whose contents must not leave uses Radiant's egress
 authorization. The risks Frame decision 14 accepts are outside it.
 
+The Build lands in two increments (owner, 2026-12-12; Plan increments 18
+and 19). Until increment 19, a policy task keeps the worktree of section
+2.6, and sections 2.7.2 and 2.7.12 do not apply yet. A write role's
+writable set then also holds what a commit writes in the main
+repository's `.git`: `objects`, the task's branch ref and its log, and the
+task's `worktrees/<name>` folder. A script can therefore still damage
+objects other branches use, which increment 19 removes. Before any
+owner-side Git (2.7.11) on such a worktree, Demerzel checks that its `.git`
+file still points to the task's `worktrees/<name>` folder and that the
+folder holds no `config.worktree`. Everything else in this section applies
+from increment 18.
+
 #### 2.7.1 What a launched agent may do
 
 The policy holds four rules (Frame decision 3), each by a native control of
@@ -2410,3 +2422,4 @@ in the Build, which updates the architecture model with the code.
 | Harness versions | Newer versions launch with a `doctor` warning until acceptance runs on them (owner, risk accepted) | Refusing newer versions, which blocks every harness update |
 | Project command allowances | None (owner, Frame decision 8) | A list in `.demerzel.json`, which would open exceptions to the sandbox |
 | Acceptance | One matrix through the real `dispatch` and `resume` path; separate probes only where they change the design | Per-probe acceptance with numbered probes P1 to P10 |
+| Staging | Two increments: the profiles, guard and acceptance first, with policy tasks in a worktree; the task repository and its lifecycle second ([faelplg/demerzel#115](https://github.com/faelplg/demerzel/issues/115)) (owner) | One increment, which delays every protection until the heaviest part is done |

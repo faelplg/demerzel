@@ -82,31 +82,41 @@ Revision 0.22 accompanies Spec 0.25 and the Radiant pin 87bb5b3 (`87bb5b3df55c25
     and restored acceptance mutations in the
     [verification record](verification/2026-12-08-41-english-messages.md).
 
-18. Harness permission policy
+18. Harness permission policy, first phase
     ([faelplg/demerzel#102](https://github.com/faelplg/demerzel/issues/102),
-    Spec section 2.7, UC-DMZ-01 to UC-DMZ-07).
-    Contract. Absorbs
+    Spec section 2.7 except 2.7.2 and 2.7.12, UC-DMZ-01 to UC-DMZ-07).
+    Contract. Gives the owner the policy's protection sooner: each
+    harness's profile, the guard and acceptance, with policy tasks still in
+    the worktree of Spec section 2.6, as section 2.7 says. Absorbs
     [faelplg/demerzel#100](https://github.com/faelplg/demerzel/issues/100),
     since plan mode leaves, and closes
     [faelplg/demerzel#81](https://github.com/faelplg/demerzel/issues/81),
     since agy has no shell and needs no shim. Order by risk: the probes of
     Spec section 2.7.10 first, without Demerzel code, so a failed premise
     goes back to the owner before the Build; then the guard and its table;
-    then owner-side Git (section 2.7.11), the task repository and its
-    lifecycle requirements (section 2.7.12), the return folder and
-    `collect`; then the launch on each harness, with agy in read roles
+    then owner-side Git (section 2.7.11), the return and temporary folders
+    and `collect`; then the launch on each harness, with agy in read roles
     only; then `doctor`.
     [faelplg/demerzel#107](https://github.com/faelplg/demerzel/issues/107)
     lands before this increment's acceptance, and the guard log's retention
     follows
     [faelplg/demerzel#110](https://github.com/faelplg/demerzel/issues/110).
     Closes with `bun run check`, the herdr scenario, the acceptance matrix
-    of Spec section 7, item 15, with zero owner interventions and no
-    dialog, and an independent critique. agy write roles wait for
+    of Spec section 7, item 15, without the rows that need a task
+    repository, with zero owner interventions and no dialog, and an
+    independent critique. agy write roles wait for
     [faelplg/demerzel#112](https://github.com/faelplg/demerzel/issues/112),
     and the GitHub intermediary of
     [faelplg/demerzel#109](https://github.com/faelplg/demerzel/issues/109)
     follows as its own increment.
+19. Harness permission policy, second phase
+    ([faelplg/demerzel#115](https://github.com/faelplg/demerzel/issues/115),
+    Spec sections 2.7.2 and 2.7.12, UC-DMZ-01 to UC-DMZ-04 and UC-DMZ-06).
+    Contract. Each policy task gets a Git repository of its own instead of
+    a worktree, so a write role no longer writes the shared `.git`, with
+    the lifecycle requirements of section 2.7.12. Closes with
+    `bun run check`, the herdr scenario, the acceptance rows for shared Git
+    state, and an independent critique. Closes #102.
 
 Do incremento 4 em diante, cada um termina com `bun run check` passando e a
 evidência listada. "Contrato" marca incrementos com risco real, que precisam
