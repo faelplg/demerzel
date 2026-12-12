@@ -49,12 +49,16 @@ function failure(result: { ok: boolean; message?: string; step?: string }, path:
 }
 
 describe("agy settings and captured parity (K1, K2, F1, F2)", () => {
-  test("writes captured filtered bytes into a new log directory; catches policy, order, filter and mkdir drift", () => {
+  test("writes the captured filtered bytes, with #113's sandbox changes, into a new log directory; catches policy, order, filter and mkdir drift", () => {
     const f = setup();
     const captured = JSON.parse(golden.generated) as Record<string, unknown>;
     const filtered = Object.fromEntries(Object.entries(captured).filter(([key]) => !/^tecbot/i.test(key)));
     expect(JSON.stringify(filtered, null, 2) + "\n").toBe(golden.filtered);
-    let expected = golden.filtered.replaceAll("<WORKTREE>", f.worktree).replaceAll("<HOME>", f.home);
+    // Deliberate departures from the owner tool's capture (#113): Default mode,
+    // proceed-in-sandbox, and no command allow. Everything else must match.
+    const { agentMode: _captured, ...rest } = JSON.parse(golden.filtered) as Record<string, unknown> & { permissions: Record<string, unknown> };
+    const departed = JSON.stringify({ agentMode: "", toolPermission: "proceed-in-sandbox", ...rest, permissions: { ...rest.permissions, allow: [] } }, null, 2) + "\n";
+    let expected = departed.replaceAll("<WORKTREE>", f.worktree).replaceAll("<HOME>", f.home);
     const trustedWorkspaces = (filtered["trustedWorkspaces"] as string[]).filter((p) => p !== "<WORKTREE>").map((placeholder, index) => {
       const path = join(f.root, `trusted-${index}`);
       expected = expected.replaceAll(placeholder, path);
@@ -67,6 +71,15 @@ describe("agy settings and captured parity (K1, K2, F1, F2)", () => {
     expect(readdirSync(dirname(f.file))).toEqual(["agy-settings.json"]);
     expect(golden.ownerFilesUnchanged).toBe(true);
     expect([golden.generate, golden.filter, golden.first, golden.second].map((r) => r.code)).toEqual([0, 0, 0, 0]);
+  });
+  test("keeps agy's commands inside its sandbox; catches Auto mode or a command allow, which let a BypassSandbox retry run outside it (#113)", () => {
+    const f = setup();
+    expect(writeAgySettings(f.settings).ok).toBe(true);
+    const written = JSON.parse(readFileSync(f.file, "utf8")) as { agentMode: unknown; toolPermission: unknown; permissions: { allow: string[]; ask: string[]; deny: string[] } };
+    expect(written.agentMode).toBe("");
+    expect(written.toolPermission).toBe("proceed-in-sandbox");
+    expect(written.permissions.allow.filter((rule) => rule.startsWith("command("))).toEqual([]);
+    expect(written.permissions.deny).toContain("command(sudo)");
   });
   test("resolves worktree symlinks and appends only when absent; catches duplicate or nonphysical trust paths", () => {
     const f = setup(), alias = join(f.root, "alias"); symlinkSync(f.worktree, alias);
