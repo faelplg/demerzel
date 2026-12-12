@@ -1,7 +1,7 @@
 # Plan: Demerzel
 
-Plan revision: 0.22, 2026-12-10
-Spec: [revision 0.25](SPEC.md)
+Plan revision: 0.24, 2026-12-12
+Spec: [revision 0.27](SPEC.md)
 Referência Radiant: 87bb5b3df55c25bcd74590c080c5e396304e7850
 
 O comportamento está na Spec; este Plan só ordena os incrementos e diz que
@@ -82,6 +82,42 @@ Revision 0.22 accompanies Spec 0.25 and the Radiant pin 87bb5b3 (`87bb5b3df55c25
     and restored acceptance mutations in the
     [verification record](verification/2026-12-08-41-english-messages.md).
 
+18. Harness permission policy, first phase
+    ([faelplg/demerzel#102](https://github.com/faelplg/demerzel/issues/102),
+    Spec section 2.7 except 2.7.2 and 2.7.12, UC-DMZ-01 to UC-DMZ-07).
+    Contract. Gives the owner the policy's protection sooner: each
+    harness's profile, the guard and acceptance, with policy tasks still in
+    the worktree of Spec section 2.6, as section 2.7 says. Absorbs
+    [faelplg/demerzel#100](https://github.com/faelplg/demerzel/issues/100),
+    since plan mode leaves, and closes
+    [faelplg/demerzel#81](https://github.com/faelplg/demerzel/issues/81),
+    since agy has no shell and needs no shim. Order by risk: the probes of
+    Spec section 2.7.10 first, without Demerzel code, so a failed premise
+    goes back to the owner before the Build; then the guard and its table;
+    then owner-side Git (section 2.7.11), the return and temporary folders
+    and `collect`; then the launch on each harness, with agy in read roles
+    only; then `doctor`.
+    [faelplg/demerzel#107](https://github.com/faelplg/demerzel/issues/107)
+    lands before this increment's acceptance, and the guard log's retention
+    follows
+    [faelplg/demerzel#110](https://github.com/faelplg/demerzel/issues/110).
+    Closes with `bun run check`, the herdr scenario, the acceptance matrix
+    of Spec section 7, item 15, without the rows that need a task
+    repository, with zero owner interventions and no dialog, and an
+    independent critique. agy write roles wait for
+    [faelplg/demerzel#112](https://github.com/faelplg/demerzel/issues/112),
+    and the GitHub intermediary of
+    [faelplg/demerzel#109](https://github.com/faelplg/demerzel/issues/109)
+    follows as its own increment.
+19. Harness permission policy, second phase
+    ([faelplg/demerzel#115](https://github.com/faelplg/demerzel/issues/115),
+    Spec sections 2.7.2 and 2.7.12, UC-DMZ-01 to UC-DMZ-04 and UC-DMZ-06).
+    Contract. Each policy task gets a Git repository of its own instead of
+    a worktree, so a write role no longer writes the shared `.git`, with
+    the lifecycle requirements of section 2.7.12. Closes with
+    `bun run check`, the herdr scenario, the acceptance rows for shared Git
+    state, and an independent critique. Closes #102.
+
 Do incremento 4 em diante, cada um termina com `bun run check` passando e a
 evidência listada. "Contrato" marca incrementos com risco real, que precisam
 de um Task Contract em `docs/project/contracts/` antes do Build. Toda
@@ -130,7 +166,9 @@ um o lista no contrato como blocker externo.
 | `~/.config/radiant/routing.json` com Claude Code e Codex | Owner, pelo dotfiles | 5 |
 | Pin do Demerzel igual ao checkout Radiant da máquina | Este repositório | cada Build |
 | Demerzel config.json with herdr.launch.agy (C3), through dotfiles, with `trusted_workspaces` covering Demerzel's worktrees | Owner | Unit 2 smoke |
-| `/tmp/tecbot-agy/shim/zsh -> /bin/zsh`, recreated after reboot with `mkdir -p /tmp/tecbot-agy/shim && ln -sfn /bin/zsh /tmp/tecbot-agy/shim/zsh` | Owner | Unit 2 |
+| `/tmp/tecbot-agy/shim/zsh -> /bin/zsh`, recreated after reboot with `mkdir -p /tmp/tecbot-agy/shim && ln -sfn /bin/zsh /tmp/tecbot-agy/shim/zsh` | Owner | Unit 2; Demerzel takes it over in 18 |
+| Claude Code 2.1.332, Codex 0.175.0 and agy 1.5.27 or newer, and the main checkout trusted once in Claude Code | Owner | 18 |
+| Tecbot's confirmation that nothing outside Demerzel uses `~/.local/share/tecbot-agy/` | Tecbot, through the owner | Removing that folder, after 18 |
 | Probes Q3 and Q4 of TC-0006 section 11, recorded in the unit 2 report | Orchestrator with owner | After unit 1, before unit 2 |
 
 ## Conferido para a Spec

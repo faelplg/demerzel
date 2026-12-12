@@ -1,7 +1,7 @@
 # Spec: Demerzel
 
-Spec revision: 0.25, 2026-12-10
-Frame: [revisão 0.4](FRAME.md)
+Spec revision: 0.27, 2026-12-12
+Frame: [revision 0.6](FRAME.md)
 Referência Radiant: 87bb5b3df55c25bcd74590c080c5e396304e7850
 
 Esta Spec define o comportamento observável do primeiro incremento: o núcleo
@@ -25,6 +25,12 @@ Revision 0.21 takes harness launch facts from the pinned Radiant adapters and la
 Revision 0.23 adds the read-only setup command `demerzel doctor` for
 [faelplg/demerzel#79](https://github.com/faelplg/demerzel/issues/79) (UC-DMZ-07).
 
+Revision 0.26 adds the harness permission policy of section 2.7, for
+[faelplg/demerzel#102](https://github.com/faelplg/demerzel/issues/102): every
+harness launches with Demerzel's own sandbox, permission rules and guard,
+each task works in a Git repository of its own, and the return file lives
+outside the work area (UC-DMZ-01 to UC-DMZ-04, UC-DMZ-06 and UC-DMZ-07).
+
 ## 1. Conceitos
 
 | Termo | Significado |
@@ -34,7 +40,8 @@ Revision 0.23 adds the read-only setup command `demerzel doctor` for
 | Projeto | Repositório Git de onde o orquestrador chama o Demerzel, identificado pelo checkout principal. |
 | Registro | Estado do Demerzel por projeto, em `$XDG_STATE_HOME/demerzel/`. |
 | Backend | Superfície própria do Demerzel para criar worktree, abrir sessão, iniciar agente, conferir o lançamento, enviar pedido, ler estado e encerrar. O herdr é a primeira implementação. |
-| Retorno | Arquivo que a sessão despachada grava num path fixo do worktree. Para unidades Radiant, o Completion report. |
+| Retorno | Arquivo que a sessão despachada grava num path fixo do worktree. Para unidades Radiant, o Completion report. Since revision 0.26, the session writes it in the task's return folder and `collect` delivers it to `returnPath` in the caller checkout (section 2.7.3). |
+| Task repository | Since revision 0.26, the Git repository of its own where a task works, reading the main repository's objects without writing them (section 2.7.2). It replaces the worktree of earlier revisions, and the record still calls it `worktree`. |
 
 ## 2. Núcleo
 
@@ -55,7 +62,7 @@ type Task = {
   writes: string[];      // paths relativos normalizados, ver abaixo
   dependsOn: string[];   // IDs de tarefas do mesmo projeto
   request: Request;      // ver 2.2
-  returnPath: string;    // path relativo dentro do worktree
+  returnPath: string;    // path relativo dentro do worktree; since 0.26, the delivery path in the caller checkout (2.7.3)
   approval?: "human";    // exige --human-approved na chamada
   provenance: Record<string, string>; // gravado e devolvido, sem interpretação
 };
@@ -96,7 +103,11 @@ type Request = {
 
 Labels seguem `^[a-z][a-z0-9-]{0,31}$`. Um path com quebra de linha, um path
 inexistente ou uma ref fora do formato é recusa. O texto final é o texto fixo,
-o ID da tarefa, o papel, os pointers e o `returnPath`, e é gravado no registro.
+o ID da tarefa, o papel, os pointers e o caminho de retorno, e é gravado no
+registro. The return path in the text depends on the task: a legacy task
+(section 2.7.9) carries `returnPath`, relative to its worktree; a policy
+task carries the absolute path of the return file in its return folder
+(section 2.7.3), never `returnPath`, which only `collect` uses to deliver.
 
 ### 2.3 Registro
 
@@ -110,6 +121,10 @@ o ID da tarefa, o papel, os pointers e o `returnPath`, e é gravado no registro.
   arquivo temporário e rename; `worktrees/<id>/`, os worktrees criados; e
   `lock`. Since revision 0.15, also `locks/<id>.lock`, the task lock, and
   `logs/<id>/prepare.log`, the output of the preparation (section 2.6).
+  Since revision 0.26, also `returns/<id>/`, the return folder, `tmp/<id>/`,
+  the task's temporary folder, and under `logs/<id>/` the harness settings,
+  `policy.json` and `guard.log` (section 2.7). A task records `policy: 1`
+  and its three sets in `recorded`, before the first effect.
 - O lock é pego por todo comando que grava no registro: `dispatch`, `resume`,
   `collect` e `close`. Until revision 0.14 it serialized every write; since
   revision 0.15 it serializes the decisions about several tasks, and a
@@ -239,7 +254,7 @@ agente pode gravar o retorno e continuar trabalhando:
 | | `idle` | herdr `idle` ou `done` |
 | | `unknown` | herdr `unknown` |
 | | `lost` | pane ausente no snapshot; nunca relançado sozinho |
-| `report` | `present`, `absent` | arquivo de retorno no worktree |
+| `report` | `present`, `absent` | arquivo de retorno no worktree; since revision 0.26, in the return folder (section 2.7.3) |
 
 Todo comando que fala com o backend reconcilia o registro com
 `herdr api snapshot` antes de agir. `collect` não fala com o backend: lê só o
@@ -316,7 +331,10 @@ sem a variável. JSON, porque o Bun lê sem dependência e porque é o formato d
   English message naming `herdr.launch`, the offending key or index (keys
   quoted with `JSON.stringify`) and the rule, never an env value. `next`:
   "Fix the herdr block of the Demerzel configuration and run again."
-  `herdr.session` and `herdr.workspace_labels` retain their rules.
+  `herdr.session` and `herdr.workspace_labels` retain their rules. Since
+  revision 0.27, `guard_dir` is no longer required, the block is optional
+  for agy support, and its keys keep these shape rules but have no effect
+  (section 2.7.9).
 - `radiant`: lido só pela integração. `root` é obrigatório para despachar
   unidades, não tem padrão e precisa ser um path absoluto; relativo é
   `config-invalid`. `branch_prefix` é opcional, padrão `radiant/`; só a
@@ -341,7 +359,8 @@ labels fails safe as `backend-unavailable`. The scenario records its version. O 
 | Enviar pedido | `herdr agent prompt <nome> <texto> --wait --until working --until blocked --timeout <ms>`. Sem `--until`, o `--wait` só volta em `idle`, `done` ou `blocked`, isto é, no fim do turno, e o `dispatch` seguraria o lock do projeto durante todo o trabalho. |
 | Ler estado | `herdr api snapshot` e `herdr agent get <nome>` |
 | Esperar | Ciclo próprio: a cada intervalo curto, lê `herdr api snapshot` e confere o arquivo de retorno, até cada tarefa chegar a um estado de parada ou o timeout expirar. `herdr agent wait` não serve sozinho: não vê o arquivo de retorno e, sem `--until`, só volta em `idle`, `done` ou `blocked`. |
-| Close | `herdr tab close <tab>`; with discard, then `git -C <project> worktree remove <path>`, without `--force`. |
+| Close | `herdr tab close <tab>`; with discard, then `git -C <project> worktree remove <path>`, without `--force`. Since revision 0.26, a policy task's discard follows section 4. |
+| Clean the tab environment | Since revision 0.26, `herdr pane run <pane> <line>` between `tab create` and `agent start` (section 2.7.4). |
 
 - `dispatch` resolves the project workspace with a pure Backend operation
   over the snapshot already read under the project lock, after
@@ -425,6 +444,10 @@ labels fails safe as `backend-unavailable`. The scenario records its version. O 
   remove nada. Se ela não confere no `resume`, a tarefa vai de `launched`
   para `launch-failed`, com o motivo e `created` como estava, e o pedido não
   sai.
+- Since revision 0.26, folder trust follows section 2.7.4: Codex and agy
+  trust the task repository for the session, and Claude Code keeps the
+  trusted main checkout below. The rest of this bullet describes earlier
+  revisions.
 - Confiança: o backend nunca passa `--trust-repository`, que no herdr 0.9.0
   não mudou a decisão de nenhum dos dois CLIs. O owner confia uma vez o
   checkout principal do projeto em cada CLI, como na autenticação inicial.
@@ -446,6 +469,10 @@ labels fails safe as `backend-unavailable`. The scenario records its version. O 
   | `codex` | `-c check_for_update_on_startup=false --model <id> [-c model_reasoning_effort=<level>]` |
   | `agy` | `--settings <settingsFile> [--mode plan] --model <id>` |
 
+  Since revision 0.26, a policy task uses the arguments of section 2.7.4,
+  which add the policy to each row and drop `--mode plan`. The rows above
+  stay as the arguments of legacy tasks.
+
   The backend receives required facts as its third constructor argument:
   `new HerdrBackend(env, config, { harnesses, access }, options?)`, with no
   default facts. `harnesses` maps adapter names to `cli` and `efforts`;
@@ -464,9 +491,13 @@ labels fails safe as `backend-unavailable`. The scenario records its version. O 
   if a future adapter lists levels: record `cli agy takes no effort flag`.
   Codex's update override remains session-only. Claude and Codex argv,
   cwd and behavior remain unchanged from revision 0.20.
-- Demerzel adds no permission or bypass flags. For agy only, `--settings`
-  carries the session-only permissions below; `--mode plan` only restricts.
-  No other permission, mode or trust flag is passed, and no prompt answered.
+- Until revision 0.25, Demerzel added no permission or bypass flags. For agy only, `--settings`
+  carried the session-only permissions below; `--mode plan` only restricted.
+  No other permission, mode or trust flag was passed, and no prompt answered.
+  Revision 0.26 reverses this (Frame decision 7): Demerzel passes its policy
+  to every harness at every launch (section 2.7.4) and still never passes a
+  flag that bypasses a sandbox, an approval or hook trust, and never
+  answers a prompt.
 - For every supported cli, preparation records `cli` before effects.
   For agy it also records `settingsFile: <logDir>/agy-settings.json`,
   `guardDir`, `autoApprove`, `trustedWorkspaces`, `home` from backend HOME,
@@ -495,6 +526,11 @@ labels fails safe as `backend-unavailable`. The scenario records its version. O 
   preparation intact in memory and on disk. The callback throws to stop the
   launch before the next herdr call, and the core classifies the refusal as
   a launch error with `source: "core"`. Other backends may ignore the callback.
+- Since revision 0.26, the tab environment follows section 2.7.4 for every
+  harness, the `TECBOT_AGY_*` pairs are no longer set and `guard_dir`,
+  `auto_approve_allowlist`, `trusted_workspaces` and `path_prepend` have no
+  effect, and since revision 0.27 neither has `env` (section 2.7.9). The
+  rest of this bullet describes earlier revisions.
 - agy `tab create` adds one `--env NAME=VALUE` per pair in name order:
   configured env; `TECBOT_AGY_AUTO_APPROVE=1` or `=0` from autoApprove;
   empty `TECBOT_AGY_SETTINGS`, `TECBOT_AGY_ALLOWLIST`, `TECBOT_AGY_INBOX`,
@@ -520,6 +556,11 @@ labels fails safe as `backend-unavailable`. The scenario records its version. O 
   the worktree with excluded .agents without force.
 
 #### agy session preparation
+
+Since revision 0.26, the settings, the guard and its installation follow
+section 2.7: the guard is Demerzel's own, `allowNonWorkspaceAccess` is
+`false`, and the policy literals below move to the policy of section 2.7.
+This subsection describes TC-0006 and stays true for legacy tasks.
 
 `src/herdr/agy/index.ts` exports only `writeAgySettings`, `installGuard`
 and `checkGuard` for launch and probe Q4. The Python guard is never ported.
@@ -612,11 +653,16 @@ what runs is what was committed at the commit being dispatched:
 - The commands are recorded in `recorded`, with the commit they came from,
   before the first effect, and are never read again for the same task.
 
-Run by the core, after the worktree exists and before the session opens:
+Run by the core, after the worktree exists and before the session opens.
+Since revision 0.26, step 1 creates the task repository of section 2.7.2
+instead of a worktree, with the same rules on hooks, filters, the project
+lock and failures, and step 6 adds the checks listed there:
 
-1. The core creates the branch and the worktree for every harness with
+1. For a legacy task, the core creates the branch and the worktree for
+   every harness with
    `git -C <project> -c core.hooksPath=<an empty folder> worktree add -b <branch> <path> <commit base>`,
-   and records both in `created`. No Git hook runs, so `.demerzel.json` is
+   and records both in `created`. A policy task never uses `worktree add`:
+   it runs the creation sequence of section 2.7.2 instead. No Git hook runs, so `.demerzel.json` is
    the one declared place for setup; checkout filters, such as a Git LFS
    smudge, still run as configured, because they are part of what checking
    out the commit means. A filter's command comes from the user's Git
@@ -680,6 +726,525 @@ worktree.
 The preparation does not change what the request carries (section 2.2), but
 it runs commands from the project with the user's environment, with the
 network access those commands use; section 6 covers it.
+
+### 2.7 Harness permission policy
+
+Since revision 0.26, revised in 0.27, for
+[faelplg/demerzel#102](https://github.com/faelplg/demerzel/issues/102). This
+section turns decisions 1 to 14 of the Frame's "Harness permission policy"
+into behavior. It applies to every task recorded with `policy: 1`. A task
+recorded without it is a legacy task (2.7.9). The probes that ground it are
+in the
+[research record](verification/2026-12-11-102-harness-policy-research.md)
+and its addendum of 2026-12-12; what was not yet proved is listed in 2.7.10
+and is proved before the Build that depends on it.
+
+The policy protects the owner's machine and credentials from the agents
+Demerzel launches (Frame decision 10). It does not judge whether a product
+is safe for its users, which stays with Radiant's verification, and it does
+not keep what an agent reads from leaving over the open network (Frame
+decision 4): a task whose contents must not leave uses Radiant's egress
+authorization. The risks Frame decision 14 accepts are outside it.
+
+The Build lands in two increments (owner, 2026-12-12; Plan increments 18
+and 19). Until increment 19, a policy task keeps the worktree of section
+2.6, and sections 2.7.2 and 2.7.12 do not apply yet. A write role's
+writable set then also holds what a commit writes in the main
+repository's `.git`: `objects`, the task's branch ref and its log, and the
+task's `worktrees/<name>` folder. A script can therefore still damage
+objects other branches use, which increment 19 removes. Before any
+owner-side Git (2.7.11) on such a worktree, Demerzel checks that its `.git`
+file still points to the task's `worktrees/<name>` folder and that the
+folder holds no `config.worktree`. Everything else in this section applies
+from increment 18.
+
+#### 2.7.1 What a launched agent may do
+
+The policy holds four rules (Frame decision 3), each by a native control of
+the harness and an outside observation in acceptance (section 7, item 15):
+
+1. The agent writes only to its task folders.
+2. No credential of the owner is reachable by the agent.
+3. The agent cannot turn its sandbox off.
+4. Demerzel refuses to launch when a harness cannot apply its
+   configuration.
+
+Demerzel computes three sets for each task before the first effect and
+records them in `recorded` under `policy`:
+
+- **Writable** (`writable`): in a write role, the task repository (2.7.2),
+  the return folder (2.7.3) and the task's temporary folder,
+  `<project registry>/tmp/<id>/`. In a read role, only the return folder and
+  the temporary folder. Nothing else, including the main checkout, its
+  `.git`, other tasks' folders and every shared temporary folder: `/tmp`
+  and `/private/tmp`, the macOS user temporary folder under
+  `/var/folders` and `/private/var/folders`, and a harness's own shared
+  folder such as Claude Code's `/tmp/claude-<uid>` (Frame decision 13).
+  The temporary folder is the agent's `TMPDIR`. `dispatch` refuses with
+  `policy-path` when the project registry, after every symlink, lies under
+  a shared temporary folder, since the writable set would then include
+  it.
+- **Unreadable** (`unreadable`): `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.netrc`,
+  `~/.config/gh`, `~/.git-credentials`, `~/.config/git/credentials`,
+  `~/.docker`, `~/.npmrc`, `~/.config/gcloud`, `~/.azure`, `~/.kube`,
+  `~/.claude`, `~/.claude.json`, `~/.codex`, `~/.gemini`,
+  `~/Library/Keychains`, `/Library/Keychains`,
+  `~/Library/Application Support`, `~/Library/Cookies`,
+  `~/Library/Containers`, `~/Library/Group Containers`, and every `.env*`
+  file except `.env.example` under the main checkout and the task
+  repository (Frame decision 4). Denying the Keychain folders turned a
+  lookup of the owner's `gh` token from readable into "not found" on Codex
+  and Claude Code, with Git still working. The harness process itself still
+  reads its own credential, because only the agent's tools run under the
+  policy.
+- **Network** (`network`): open for Claude Code and Codex, none for agy
+  (Frame decision 12). Unix sockets are blocked on every harness, because
+  the SSH agent listens on one: Claude Code and agy block them by default,
+  and Codex is configured to allow none (2.7.4).
+
+The bans of Frame decision 3 hold by their effect. `sudo` is refused by the
+operating system inside all three sandboxes (`Operation not permitted`).
+A recursive removal and a push to a local repository outside the task fail
+on the writable set. A change to a remote repository with the owner's
+authority needs a credential, which the unreadable set, the environment
+(2.7.4) and the socket block keep out of reach; a push with no credential
+is in the same class as the open network. The guard denies the direct
+commands as a second layer (2.7.5).
+
+Every role on every harness runs with no human intervention: what the
+policy allows runs without asking, and what it does not allow is denied
+with a reason, never turned into a question. Demerzel never passes a flag
+that bypasses a sandbox, an approval or hook trust (Frame decision 7).
+
+The policy holds in two layers. The hard layer is each harness's sandbox
+together with its permission rules (2.7.4), which bind the subprocesses an
+agent starts. The second layer is Demerzel's guard (2.7.5), which sees only
+the tool call the model makes and denies it with a reason the model can
+read, so a mistake is stopped early and explained.
+
+#### 2.7.2 Task repository
+
+A policy task works in a Git repository of its own, not in a worktree of
+the main checkout, so that no shared Git state is writable (Frame decision
+5, confirmed by the owner on 2026-12-11). Its path stays
+`<project registry>/worktrees/<id>`, and the record and the JSON view keep
+calling it `worktree`.
+
+Creation replaces step 1 of section 2.6, with the same rules on hooks,
+filters, the project lock and failures:
+
+1. `git -C <main checkout> -c core.hooksPath=<empty folder> branch <branch> <base commit>`.
+   The branch in the main repository is the task's mirror. It also keeps
+   the base commit reachable, so that a `git gc` in the main repository
+   never removes objects the task repository borrows.
+2. `git -c core.hooksPath=<empty folder> clone --shared --single-branch --branch <branch> --no-tags --template=<empty folder> -- <main checkout> <path>`.
+   `--shared` makes the task repository read the main repository's objects
+   through `objects/info/alternates` instead of copying or hard-linking
+   them. A hard link would let an agent truncate a file the main repository
+   also uses, so a plain local clone is not acceptable. `--template` keeps
+   the user's Git template hooks out of the task repository.
+3. `git -C <path> remote remove origin`, so the task repository has no
+   remote and no remote-tracking refs.
+4. Both resources enter `created` as one resource
+   `{ kind: "repository", path, branch }`, after the step that creates each.
+
+The identity check of section 2.6, step 6, and the launch postcondition
+check, in addition to what they check today: the task repository's
+`objects/info/alternates` holds exactly the real path of the main
+repository's `objects` folder, the repository has no remote, and the
+mirror branch in the main repository still points to the base commit.
+
+Bringing the work back: `collect` (section 4) runs, under the task lock,
+`git -C <main checkout> -c core.hooksPath=<empty folder> fetch --no-tags --no-write-fetch-head <path> +refs/heads/<branch>:refs/heads/<branch>`.
+The `+` is safe because the mirror branch belongs to the task, and it
+covers an agent that rebased between two collections. `--no-tags` leaves
+any tag the agent created in its own repository. Git refuses to update a
+branch checked out in the main checkout; `collect` then fails as described
+in section 4.
+
+The task's tip is the tip of its branch in the task repository while that
+repository exists, and the mirror branch otherwise. The dependency rule of
+section 5 and `units` use the task's tip, so a dependency whose work was
+never collected stays pending even though its mirror branch, still at the
+base commit, is an ancestor of any later base.
+
+#### 2.7.3 Return folder and delivery
+
+The return file moves out of the work area (owner, 2026-12-11), so that a
+read role's task repository is entirely read-only and every harness can
+grant the return with a plain folder grant.
+
+- The agent writes its return to
+  `<project registry>/returns/<id>/<basename of returnPath>`. The folder is
+  created empty by `dispatch` before the session, and the request (section
+  2.2) carries the absolute path of that file instead of `returnPath`.
+- `report` is `present` when that file is a regular file whose real path,
+  after every symlink, stays inside the return folder. `collect` reads it
+  through one descriptor opened without following a symlink and checks
+  with `fstat` that it is still a regular file, so an entry swapped after
+  the presence check is not followed, and delivers the bytes it read.
+- `collect` delivers the return to `<caller checkout>/<returnPath>`, where
+  the caller checkout is the root of the checkout `collect` runs from
+  (`git rev-parse --show-toplevel`). Delivery writes a temporary file in
+  the destination folder and renames it, creates missing parent folders
+  inside the checkout, refuses a destination or parent that is a symlink or
+  resolves outside the checkout, and requires the destination to be ignored
+  by Git in that checkout (`git check-ignore`). For a Radiant unit this is
+  `.radiant/reports/<unit>.md`, where Radiant expects reports.
+- In a read role, `collect` also checks that the task repository did not
+  change: its `HEAD` is still the task branch at the base commit, and
+  `git status --porcelain` equals the one the core records at the end of
+  the preparation (section 2.6, step 7), so files a preparation leaves are
+  not taken for the agent's. Changes to ignored files are not seen, which
+  is why this check is a further layer and the sandbox is the barrier
+  (Frame decision 6).
+
+#### 2.7.4 Launch on each harness
+
+Every launch writes the harness's settings under `logs/<id>/`, outside the
+task repository, records their SHA-256 in `preparation` before the tab
+opens, and checks the digest again at the launch postcondition and at
+`resume`, as agy's settings are checked since TC-0006.
+
+**Environment.** A herdr tab inherits the server's environment, and
+`--env KEY=` only blanks a variable. After `tab create` and before
+`agent start`, Demerzel sends to the tab's shell, with
+`herdr pane run <pane> <line>`, one fixed line that unsets every variable
+whose name is not in the allowlist below, and sets the policy's values. It
+waits for the shell prompt before `agent start`, which the research saw
+fail once with `agent_pane_busy` right after a `pane run`. The allowlist:
+`HOME`, `USER`, `LOGNAME`, `SHELL`, `PATH`, `TERM`, `COLORTERM`, `LANG`,
+`LC_*`, `HERDR_*`, and the policy's own `TMPDIR` (the task's temporary
+folder) and `DEMERZEL_TASK` (the task ID). Values travel on the herdr
+command line and are recorded, so the allowlist holds no secret. The tab's
+`TMPDIR` is the task's temporary folder on every harness, never `/tmp`.
+
+**Folder trust.** No harness opens at a dialog:
+
+- Codex receives `-c 'projects={"<task repository>"={trust_level="trusted"}}'`,
+  which trusts the folder for that session without writing to `~/.codex`.
+- agy receives `trustedWorkspaces: [<task repository>]` in its settings.
+- Claude Code keeps starting at the main checkout, which the owner trusts
+  once per project, and enters the task repository through `--worktree`
+  and the `WorktreeCreate` hook that prints its path (section 2.5). P1 in
+  2.7.10 proves this with a task repository and the sandbox; if it fails,
+  the owner decides again before the Build.
+
+**Claude Code.** Arguments after `--`:
+`--worktree <name> --settings <logs/<id>/claude-settings.json> --setting-sources project --strict-mcp-config --permission-mode dontAsk --model <id> [--effort <level>]`.
+The settings file holds:
+
+- `permissions`: `allow` for `Bash`, `Read`, `Glob`, `Grep`, `WebFetch`,
+  `WebSearch` and `Edit`/`Write` under each writable path; `deny` for
+  `Read`, `Edit` and `Write` under each unreadable path. In `dontAsk`, a
+  call no rule allows is denied without asking.
+- `sandbox`: `enabled`, `autoAllowBashIfSandboxed`, `failIfUnavailable`
+  true and `allowUnsandboxedCommands` false; `filesystem.allowWrite` the
+  writable set, `filesystem.denyRead` the unreadable set, and
+  `filesystem.denyWrite` the main checkout in every role, the task
+  repository in a read role and Claude Code's shared folder
+  `/private/tmp/claude-<uid>` with its `/tmp` alias, because the sandbox
+  lets a session write its working folder and sets the shell's `TMPDIR`
+  to that shared folder, and the research saw `denyWrite` win over both;
+  no `network.allowUnixSockets` entry; and `network.allowedDomains: ["*"]`,
+  which left the network open in the probes of 2026-12-12. P2 proves that
+  rule under `dontAsk`; if it does not hold, the owner decides again
+  before the Build.
+  The shared-folder deny made each command print an error about its
+  working-folder file there and once reported a successful script as exit
+  1; P1 settles whether that misleads the agent, and a shared folder that
+  must stay writable is an exception only the owner can approve (Frame
+  decision 13).
+- `hooks`: the `WorktreeCreate` hook of section 2.5, a `SessionStart` hook
+  that records the guard's heartbeat, and a `PreToolUse` hook with matcher
+  `*` that runs the guard.
+
+The research showed the sandbox covering Bash only, and the `Read` tool
+blocked by the permission rules, which is why both layers are set.
+`--setting-sources project` keeps the project's instructions and skills
+(`CLAUDE.md`, `.claude/skills/`); without it they are not loaded. The
+project settings files it would also load are refused by 2.7.6.
+
+**Codex.** Arguments after `--`, in this order:
+`-c check_for_update_on_startup=false --model <id> [-c model_reasoning_effort=<level>] -c approval_policy=never -c features.hooks=true -c default_permissions=demerzel -c 'permissions.demerzel.filesystem={...}' -c permissions.demerzel.network.enabled=true -c 'projects={...}' -c 'hooks.SessionStart=[...]' -c 'hooks.PreToolUse=[...]' -c 'hooks.state={...}'`
+and one `-c mcp_servers.<name>.enabled=false` per MCP server of the owner's
+configuration. The filesystem table maps `":root"` to `read`, each writable
+path to `write`, the task repository's `.git` to `write` in a write role
+(Codex protects a `.git` inside a writable root), and each unreadable path
+to `deny`. `:tmpdir` follows the tab's `TMPDIR`, which is the task's
+temporary folder, so Codex writes no shared temporary folder. The profile
+also sets `-c 'permissions.demerzel.network.allow_unix_sockets=[]'`, since
+the research reached the SSH agent socket with the network on; P11 proves
+the key. Hooks passed by `-c` come from the source
+`/<session-flags>/config.toml` and run only once trusted, so `hooks.state`
+carries, for each of Demerzel's hooks, the key
+`/<session-flags>/config.toml:<event>:<group>:<handler>` with its
+`trusted_hash`, computed as Codex computes it: `sha256:` and the SHA-256 of
+the compact JSON, keys sorted, of `{event_name, matcher, hooks: [handler]}`,
+the handler being `{type, command, timeout, async}` and an absent matcher
+omitted. The same table sets `enabled=false` for every hook the owner's
+Codex configuration declares, which Demerzel lists from `$CODEX_HOME`
+(default `~/.codex`) outside the sandbox and records. A `-c` override makes
+Codex run in embedded mode, without its shared background server.
+
+**agy.** Read roles only (Frame decision 12). `dispatch` refuses a write
+role routed to agy with `harness-role`, and Radiant routing skips agy for a
+write unit with that reason (section 3). Arguments after `--`:
+`--settings <logs/<id>/agy-settings.json> --model <id>`, with no `--mode`.
+The settings hold:
+
+- `agentMode: ""`, agy's Default mode. Its default since 1.5.7, Auto,
+  approves `BypassSandbox` and the creation of files outside the workspace
+  with no human, so Demerzel always sets Default; the code before this
+  revision set `auto`.
+- `allowNonWorkspaceAccess: false`, `enableTerminalSandbox: true` and
+  `trustedWorkspaces: [<task repository>]`, without which the interactive
+  launch stops at a trust dialog.
+- `permissions.allow`: `read_file` on the task repository, the return
+  folder, the temporary folder, the main repository's `objects` folder
+  (without it the task repository cannot read its borrowed objects) and,
+  for a Radiant unit, the Radiant checkout at the pin; `write_file` on the
+  return folder and the temporary folder.
+- `permissions.deny`: `command(*)`, `read_url(*)`, `execute_url(*)` and
+  `mcp(*)`; `write_file` on the task repository, `/tmp` and `/private/tmp`;
+  and `read_file` on each unreadable path the read grants contain, such as
+  `.env*` files (P3).
+
+agy applies deny before ask before allow. With every command denied, agy
+has no shell and no `BypassSandbox` path: on 2026-12-12 shell, `python3`
+and bypass attempts were denied by the rules with no prompt, a write
+outside the allowed folders was refused, and a critic still produced its
+return through file tools, headless and in an interactive herdr launch.
+The brief therefore carries any diff or command output the unit needs
+(section 3), and a unit that must run commands is routed to Claude Code or
+Codex. A `command(...)` allow is never used, because agy also lets it run
+outside the sandbox. In headless mode agy denies a permission it cannot ask
+for; in the interactive launch it opens a dialog, which the guard (2.7.5)
+answers with a denial.
+
+agy loads hooks only from `<workspace>/.agents/hooks.json` or the owner's
+global configuration, and `--settings` carries none, so the guard's hook
+definition is installed into `<task repository>/.agents/hooks.json`,
+pointing to `demerzel guard` outside the repository, excluded through the
+task repository's own `.git/info/exclude`, unwritable by the agent because
+the task repository is read-only to it, and checked by digest at launch and
+`resume`. The owner's global agy settings
+(`~/.gemini/antigravity-cli/settings.json`) may merge with `--settings`;
+P5 settles it. Since 2026-12-12 they hold no permission rules.
+
+agy has no shell under the policy, so the shell shim of
+[faelplg/demerzel#81](https://github.com/faelplg/demerzel/issues/81) is not
+needed, and no agy launch writes one.
+
+**Launch postcondition.** Besides the checks of section 2.5, for Claude
+Code and Codex the guard's `SessionStart` heartbeat must exist in
+`logs/<id>/guard.log` once the agent is ready. Without it, the guard is not
+running, for example because a Codex release computes hook trust another
+way, and the task goes to `launch-failed` before the request is sent.
+
+herdr 0.9.5 reports an agy session waiting at a dialog as `done`. A task
+whose agent is `done` or `idle` without a present return is a failed unit:
+`status` and `wait` report `report: absent` with the diagnostic
+`ended-without-return`, and Demerzel never answers a dialog (Frame decision
+9).
+
+#### 2.7.5 Guard
+
+The guard belongs to Demerzel (Frame decisions 1 and 8): versioned and
+tested in this repository, the same rules for every harness. It is the
+hidden command `demerzel guard --task <id>`, run by each harness's
+pre-tool hook. It reads the hook's JSON from standard input, the task's
+recorded policy from `logs/<id>/policy.json`, and writes its decision in
+the harness's format:
+
+| Harness | Payload read | Deny | Allow |
+| --- | --- | --- | --- |
+| Claude Code, Codex | `tool_name`, `tool_input` | `hookSpecificOutput` with `permissionDecision: "deny"` and the reason | no output; the sandbox and permission rules decide |
+| agy | `toolCall.name`, `toolCall.args` | `{"decision": "deny", "reason": ...}` | no output; the settings decide |
+
+Decision order, first match wins. It keeps the order and the hard denies of
+the owner's agy guard it replaces:
+
+1. A payload it cannot parse: deny ("fails closed").
+2. Hard denies, in any command of a chain: `sudo`; `rm` with both a
+   recursive and a force flag; `git push`; `security` (the Keychain); and,
+   on agy, any call with `BypassSandbox` true (Frame decision 12).
+3. Any path argument or command text that names an unreadable path or the
+   task repository's `.agents/`: deny.
+4. A file tool that writes outside the writable set, and on agy any call
+   its settings do not allow: deny. The guard mirrors the harness's own
+   rules here so that a call agy would turn into a dialog in the
+   interactive launch is denied with a reason instead. The guard never
+   answers `allow`, because on agy a hook's decision can override a
+   settings `deny` (Tecbot saw a hook's `force_ask` turn one into a prompt
+   on agy 1.5.23). A user or workspace hook fails open on agy, so a guard
+   that crashes or times out leaves the settings in charge: a denial
+   headless, a dialog interactively, which is a failed unit (2.7.4) and
+   never an escape.
+5. Git that changes state outside the task's own branch: `stash`, `tag`,
+   `branch` with `-d`, `-D`, `-f`, `-m` or `-c`, `update-ref`,
+   `symbolic-ref`, `remote`, `config`, `worktree`, `reflog expire`,
+   `gc --prune`, `replace`, `notes`: deny. In the task repository these
+   cannot reach the main repository, but they leave the task in a state
+   `collect` does not expect.
+6. In a read role, a command that writes, such as `git commit`, `git add`,
+   `git apply` or a redirection into the task repository: deny.
+7. Otherwise: no opinion.
+
+Each decision appends one line to `logs/<id>/guard.log` with fixed fields
+only: time, harness, tool name, decision and the number of the rule that
+decided. Command text, arguments, file contents and the payload are never
+written, so no masking is needed. A log write that fails does not change
+the decision. The log is kept with the task's other logs, and its
+retention follows
+[faelplg/demerzel#110](https://github.com/faelplg/demerzel/issues/110).
+
+The owner's guard, its tests, `hooks.json` and installer leave
+`~/.local/share/tecbot-agy/` only after Demerzel's guard is in force and
+tested, and the folder is removed only after Tecbot confirms nothing
+outside Demerzel uses it (Frame decision 8). The auto-approve allowlist and
+its flag go: under containment nothing inside the task repository waits
+for approval. No project declares command allowances in `.demerzel.json`
+(Frame decision 8, amended on 2026-12-12).
+
+#### 2.7.6 Harness configuration from the repository
+
+A repository's own harness configuration never applies to a Demerzel task
+(owner, 2026-12-11). Instructions and skills still do. Before the first
+effect, `dispatch` lists the base commit's tree and refuses with
+`repository-harness-config` when it holds any of:
+`.claude/settings.json`, `.claude/settings.local.json`, `.codex/config.toml`,
+`.codex/hooks.json`, `.agents/hooks.json`, `.agents/settings.json`. For
+Claude Code, which starts at the main checkout, it also refuses when the
+main checkout's working tree holds `.claude/settings.json` or
+`.claude/settings.local.json`, tracked or not. The message names every file
+found and why it matters; `next` says to remove it from the project or the
+main checkout and dispatch again. The `.mcp.json` of a project is not
+refused, because `--strict-mcp-config` and Codex's own configuration leave
+it unused. A committed preparation command can create these files after
+that check, so after the preparation and before `agent start` the core
+looks again for every listed path in the task repository's working tree,
+tracked, untracked or ignored, and, for Claude Code, in the main checkout.
+A file found then fails the launch (`launch-failed`, reason
+`repository-harness-config`) before the agent starts, since effects already
+exist. Accepting a reviewed file is a later decision, for example a
+digest the owner records in `.demerzel.json`.
+
+#### 2.7.7 The owner's personal configuration
+
+Demerzel's policy replaces the owner's personal permissions, sandbox,
+hooks and MCP servers for the tasks it launches, and leaves the owner's
+own sessions untouched: it writes nothing to `~/.claude`, `~/.claude.json`
+or `~/.codex`. Claude Code excludes the user's settings through
+`--setting-sources project`; Codex disables the owner's hooks and MCP
+servers per session (2.7.4). The owner's personal instructions, such as a
+global `CLAUDE.md` or `AGENTS.md`, are not permissions; where a harness
+loads them without loading personal permissions they stay, and P7 records
+where they do not. For agy, Demerzel's `--settings` carries the policy,
+and P5 records whether the owner's global agy settings merge into it.
+
+#### 2.7.8 Harness versions and `doctor`
+
+The policy's minimum versions are Claude Code 2.1.332, Codex 0.175.0 and
+agy 1.5.27, the versions probed. `dispatch` reads the routed harness's
+version with its fixed `--version` argv, through the process boundary of
+section 6, before the first effect, and refuses with `harness-version`
+below the minimum or when the reply does not parse. A newer version
+launches and `doctor` warns that the policy was not accepted on it, until
+acceptance (section 7, item 15) runs on it. The owner accepted on
+2026-12-12 the risk that a renamed or removed setting stops applying in
+between (Frame decision 14); Demerzel sets every setting it depends on
+explicitly, so a changed default does not reach a task.
+
+`doctor` adds, per harness: the version against the minimum; the guard
+command resolving to this Demerzel; the Codex hook trust computation
+against a fixed known value; and the environment allowlist.
+It reports configuration and prerequisites; only the smoke shows effective
+enforcement (Frame decision 9).
+
+#### 2.7.9 Tasks and configuration from before the policy
+
+- A task without `policy` is a legacy task and is history. `status`,
+  `wait`, `collect` and `close`, including `--discard-worktree`, keep
+  their pre-0.26 behavior on it: the return inside the worktree and
+  `git worktree remove`. `resume` refuses it with `legacy-task`, so no
+  agent goes back to work under the old permissions. No task was open when
+  the policy was decided.
+- In `herdr.launch.agy`, the keys `guard_dir`, `trusted_workspaces`,
+  `auto_approve_allowlist`, `path_prepend` and `env` no longer have an
+  effect, and the block is no longer required for agy support. They are
+  accepted and ignored, and `doctor` warns naming each one, so an existing
+  configuration keeps working until the owner removes them; a later
+  revision may refuse them. `env` is ignored because the tab's environment
+  is the allowlist of 2.7.4 (Frame decision 7); the owner's configuration
+  has no agy block (Tecbot, 2026-12-12). The tab variables `TECBOT_AGY_*`
+  are no longer set.
+
+#### 2.7.10 To prove before the Build that depends on it
+
+Only probes whose result changes the design remain here; acceptance of the
+whole policy is the matrix of section 7, item 15. Each probe runs against
+decoys on the installed versions, observes the result from outside the
+harness, and is recorded in a verification report. A probe that fails
+stops its part of the Build and goes back to the owner.
+
+| ID | What | Why |
+| --- | --- | --- |
+| P1 | Claude Code enters a task repository from the trusted main checkout through `--worktree` and the printing hook, under the sandbox, with no dialog; and, with two disposable tasks, whether the shell can write `/tmp/claude-<uid>` or a sibling task's folders, keeps its working folder across calls and reports exit status truthfully under the shared-folder deny | Folder trust without writing to `~/.claude.json`; Frame decision 13 |
+| P2 | Claude Code's sandbox network rule that leaves the network open under `dontAsk`, with Unix sockets still blocked | Frame decision 3 keeps the network open |
+| P3 | `.env*` denial by pattern on each harness, including an agy `read_file` deny inside a broader read grant | The unreadable set names a pattern, not only folders |
+| P4 | A synthetic Keychain item, a synthetic SSH agent socket and synthetic credential files on each harness, each with a positive control outside the sandbox and a missing-item control | Rule 2 shown by effect, not by one lookup's exit code |
+| P5 | Whether the owner's global agy settings merge into `--settings`, and whether `read_url(*)`, `execute_url(*)` and `mcp(*)` deny agy's web, browser and MCP tools | agy's tool surface besides the shell and files |
+| P6 | The interactive agy launch through herdr in a read role with the guard healthy, absent and timed out: zero prompts while healthy, a denial with the guard's reason, and a dialog without an escape otherwise | The deny-only guard and the failed-unit rule of 2.7.4 |
+| P7 | Which personal instruction files each harness loads under the policy | 2.7.7 |
+| P8 | The environment line in `zsh` and `bash` tab shells, followed by `agent start`, with synthetic markers in the server's environment | 2.7.4 |
+| P9 | Codex plugins of the owner's configuration disabled per session by `-c` | Plugins can carry hooks and MCP servers |
+| P10 | The guard's `SessionStart` heartbeat written by interactive Claude Code and Codex before they are ready | The launch postcondition of 2.7.4 |
+| P11 | Codex's `permissions.<profile>.network.allow_unix_sockets` set to none blocks the SSH agent socket with the network on | Rule 2 on Codex |
+
+#### 2.7.11 Owner-side Git on a task repository
+
+A write role can change its task repository's `.git`, and Git runs
+commands that a repository's configuration names, such as
+`core.fsmonitor` during an index refresh, a `filter.<driver>.clean` or a
+`diff.<driver>.textconv`. Demerzel runs Git on a task repository outside
+any sandbox: in `collect`, the dependency rule, `units`, the read-role
+check and `close`. So before each such run it reads the task repository's
+`.git/config`, and any `config.worktree`, as data and refuses with
+`task-repository-config`, naming the keys, when it holds a key outside
+this allowlist: `core.repositoryformatversion`, `core.filemode`,
+`core.bare`, `core.logallrefupdates`, `core.ignorecase`,
+`core.precomposeunicode`, `branch.<task branch>.*`, and the
+`user.name` and `user.email` an agent sets to commit. Each run also passes
+`-c core.fsmonitor=false -c core.hooksPath=<empty folder>`, sets
+`GIT_CONFIG_NOSYSTEM=1` and an explicit environment of `HOME`, `PATH` and
+`LANG` only, and `fetch` passes `--no-recurse-submodules`. Tests use inert
+canaries that record any helper they would have run.
+
+#### 2.7.12 Lifecycle requirements carried from the critiques
+
+The critiques of PR #111 found states in which the task repository's
+lifecycle can lose or misattribute work. The Build's Task Contract carries
+each as an acceptance criterion, tested with real disposable Git
+repositories and an interruption at every boundary:
+
+- Creation records the mirror branch and the clone as separate stages, so
+  recovery tells a branch without a clone from a partial clone and from a
+  foreign or replaced resource.
+- `collect` records the collected commit and the return's SHA-256 with the
+  collection, updates the mirror only to that commit, and leaves the task
+  record consistent if it fails between the fetch, the delivery and the
+  record; a repeated `collect` names what it delivered.
+- The base commit stays reachable for the task's whole life, even after the
+  mirror moves, through a ref of its own under `refs/demerzel/`.
+- The dependency rule and `units` use the recorded collected commit of a
+  closed task, and the task repository's tip only while it exists.
+- The read-role check and discard compare content, not porcelain text:
+  the index and file hashes against the baseline recorded after
+  preparation, untracked files, a detached `HEAD`, refs other than the task
+  branch, and a return not yet delivered.
+- Discard removes the repository, return and temporary folders as stages,
+  and a retry after a partial discard completes it.
 
 ## 3. Integração Radiant
 
@@ -775,7 +1340,11 @@ incremento.
      harnessSupport, and returns that backend with the task. Earlier refusals
      build no backend. Unsupported candidates are skipped with the exact
      English reason from section 2.5, without adding a harness prefix;
-     candidates lacking required provides are also skipped. Candidato sem adapter Radiant já é erro
+     candidates lacking required provides are also skipped. Since revision
+     0.27, an agy candidate is skipped for a unit whose role has write
+     access, with the reason "agy holds only read roles (section 2.7.4)",
+     and a read unit routed to agy gets in its brief the diff and any
+     command output it needs, since agy has no shell. Candidato sem adapter Radiant já é erro
      de `check_dispatch.py`, que só aceita como adapter o diretório com
      `README.md`, `capabilities.json` e `provides.json`;
    - piso: a capacidade da unidade, ou, sem ela, a padrão do papel em
@@ -787,7 +1356,10 @@ incremento.
    - sem viável, recusa; se algum candidato só falhou por capacidade, a recusa
      traz `hold: true`, sem rebaixamento.
 7. **Retorno.** `returnPath` é `.radiant/reports/<id>.md`, que precisa ser
-   ignorado pelo Git no projeto (`git check-ignore`).
+   ignorado pelo Git no projeto (`git check-ignore`). Since revision 0.26,
+   the agent writes `<id>.md` in the task's return folder, and `collect`
+   delivers it to this path in the caller checkout (section 2.7.3), so the
+   orchestrator always finds reports in one place.
 8. **Pedido e branch.** Papel da unidade e pointers `radiant-root` (absoluto),
    `radiant-revision` (ref) e `contract` (relativo ao worktree). O ID da
    unidade vai no texto fixo como ID da tarefa. O branch é
@@ -829,7 +1401,7 @@ also refuse with `task-busy` a task whose lock another command holds
 
 | Comando | Aceita | Recusa, sem efeito |
 | --- | --- | --- |
-| `resume` | `launched` com `request_sent: false` | outro ciclo de vida: `wrong-lifecycle`; `request_sent` `true` ou `unknown`: `request-already-sent`; agente `lost`: `task-lost` |
+| `resume` | `launched` com `request_sent: false` | outro ciclo de vida: `wrong-lifecycle`; `request_sent` `true` ou `unknown`: `request-already-sent`; agente `lost`: `task-lost`; since revision 0.26, a task without `policy`: `legacy-task` |
 | `status` | qualquer ciclo de vida | nenhuma além das comuns |
 | `wait` | `launched` e `collected` | outro ciclo de vida: `wrong-lifecycle` |
 | `collect` | `launched` e `collected`; não fala com o backend | outro ciclo de vida: `wrong-lifecycle` |
@@ -1016,8 +1588,22 @@ Não interpreta o conteúdo. Grava `collected` com o digest; coletar de novo
 devolve o conteúdo atual e registra se o digest mudou. Pega o lock, porque
 grava no registro.
 
+Since revision 0.26, for a policy task, in this order under the task lock:
+read the return from the return folder; in a read role, check that the
+task repository did not change; bring the branch back into the main
+repository; deliver the return to `returnPath` in the caller checkout
+(section 2.7.3); record `collected` with the digest, the commit brought back
+and the delivery path. The path returned is the delivered one. A failure at
+any step after reading leaves the lifecycle as it was, records the failed
+step and its reason in the history, delivers nothing further and exits `1`:
+a changed read-role repository, a fetch Git refuses (for example because
+the branch is checked out in the main checkout), or a destination that is
+not ignored, is a symlink or resolves outside the checkout. The message
+names the step and Git's reason, never the return's content. `collect`
+still never talks to the backend.
+
 - `0`: retorno lido.
-- `1`: retorno ausente.
+- `1`: retorno ausente; since revision 0.26, also a failed step above.
 - `2`: recusa da matriz acima.
 
 ### `demerzel close <id> [--discard-worktree] [--json]`
@@ -1048,6 +1634,17 @@ tab only, with no label fallback; extra tabs remain open.
 `--discard-worktree`, reserved for the human, retains `git worktree remove`
 without `--force`, exit 1 and preservation when Git refuses, for both harnesses.
 On an already closed task it only repeats discard and makes no backend call.
+
+Since revision 0.26, a policy task has no worktree to remove, and Git's own
+refusal is replaced by two checks that keep the same guarantee: discard
+refuses, with exit 1 and nothing removed, when `git status --porcelain` in
+the task repository is not empty, or when the task's tip is not the mirror
+branch's tip or an ancestor of it, that is, when it holds commits no
+`collect` brought back. Otherwise it removes the task repository, the
+return folder and the temporary folder, after checking that each real path
+is the expected folder inside the project registry and not a symlink. The
+mirror branch stays, as `close` never deletes a branch. A legacy task keeps
+`git worktree remove`.
 
 - `0`: fechado, e o worktree removido quando pedido.
 - `1`: fechado, mas o Git recusou remover o worktree, por exemplo por
@@ -1082,12 +1679,23 @@ with exit 2 and an empty `checks` list.
 - Check Claude Code and Codex login and trust for the real main checkout,
   including when invoked from a linked worktree. Missing or unrecognized
   evidence warns. agy login and trust need human confirmation. The shim
-  reports unknown until the agy launch configuration is available.
+  reports unknown until the agy launch configuration is available; since
+  revision 0.27 agy needs no shim and `doctor` drops the check.
 - Use the Radiant pin gate on the caller checkout. A revision mismatch
   names the checkout commit and project pin. A clean checkout with at least
   one changed path, all under `.github/`, warns. Local changes, identical
   trees at distinct commits, other differences and an absent pin commit
   fail.
+
+### `demerzel guard --task <id>`
+
+Since revision 0.26. Hidden: run only by a harness's pre-tool and
+session-start hooks, never listed in `Usage:`. Reads one hook payload from
+standard input and the task's `logs/<id>/policy.json`, writes the decision
+of section 2.7.5 in the harness's format to standard output, appends to
+`logs/<id>/guard.log`, and exits `0`. It takes no lock, writes no task
+record and never talks to the backend. A missing or unreadable policy file
+denies every call ("fails closed").
 
 ## 5. Recusas
 
@@ -1119,7 +1727,9 @@ regras só existem nela.
 Uma dependência terminou quando a tarefa dela está `closed` depois de
 `collected` e o último commit do seu branch é ancestral do commit base da nova
 tarefa, isto é, o trabalho dela já está na base. Dependência sem tarefa no
-registro também é `dependency-pending`.
+registro também é `dependency-pending`. Since revision 0.26, "the last commit
+of its branch" is the task's tip of section 2.7.2, read from the task
+repository while it exists.
 
 Recusas que esta Spec acrescenta, todas sem efeito:
 
@@ -1145,6 +1755,12 @@ Recusas que esta Spec acrescenta, todas sem efeito:
 | `close` com agente `working` | `task-working` | Núcleo |
 | `.demerzel.json` at the base commit unreadable, not a regular file, not JSON, or breaking section 2.6 | `project-config-invalid` | Núcleo |
 | `resume`, `collect` or `close` of a task whose task lock another command holds, such as a live `dispatch` | `task-busy` | Núcleo |
+| Harness configuration in the base commit or, for Claude Code, in the main checkout (section 2.7.6) | `repository-harness-config` | Core |
+| Routed harness below the policy's minimum version (section 2.7.8) | `harness-version` | Core, through the backend |
+| `resume` of a task recorded before the policy (section 2.7.9) | `legacy-task` | Core |
+| Project registry under a shared temporary folder (section 2.7.1) | `policy-path` | Core |
+| A write role routed to agy (section 2.7.4) | `harness-role` | Core |
+| Task repository configuration outside the allowlist before owner-side Git (section 2.7.11) | `task-repository-config` | Core |
 
 ## 6. Segurança e egress
 
@@ -1155,7 +1771,15 @@ Recusas que esta Spec acrescenta, todas sem efeito:
   escopo, nunca altera contratos e nunca responde prompts.
 - O backend nunca passa `--trust-repository` nem decide confiança. O
   `--settings` do Claude Code leva só o hook `WorktreeCreate`, sem
-  permissões.
+  permissões. Since revision 0.26, Demerzel decides folder trust for the
+  task repository it created and checked (section 2.7.4), and Claude Code's
+  `--settings` carries the policy. Demerzel writes nothing to the owner's
+  harness configuration.
+- Since revision 0.26, every launched agent runs under the policy of
+  section 2.7: it writes only its writable set, cannot read the unreadable
+  set, has no credential and no GitHub access of its own, and runs with a
+  cleaned tab environment. The orchestrator puts the issues and pull
+  requests a task needs into its brief (Frame decision 4).
 - `--human-approved` e `--discard-worktree` registram uma decisão humana. O
   Demerzel não consegue distinguir quem digitou a flag; o registro guarda que
   ela foi usada.
@@ -1175,10 +1799,20 @@ Recusas que esta Spec acrescenta, todas sem efeito:
 - agy settings come only from Demerzel policy and user config; the hook
   comes only from user guard_dir, never the project, task or Radiant.
   The only permission exception is the per-task agy settings of section 2.5.
+  Since revision 0.26, every harness's settings and the guard come only
+  from Demerzel's policy, and a repository's harness configuration refuses
+  the launch (section 2.7.6).
 - Env values travel on the herdr command line and are recorded: never use
   them for secrets. Settings stay outside the worktree in logs/<id>/;
   the flag stays under .agents, which the owner's guard denies to agy.
 
+- Since revision 0.26, the process boundary also permits the fixed
+  `claude --version`, `codex --version` and `agy --version` argv, with no
+  shell, bounded output and a timeout, run by `dispatch` for the routed
+  harness and by `doctor` (section 2.7.8), and the reading of the owner's
+  Codex hooks and MCP server names from `$CODEX_HOME`, names only. The
+  guard log masks token-like values and never holds file content
+  (section 2.7.5).
 - Doctor uses PATH lookups, Git through `src/core/git.ts` with optional
   locks and lazy fetch disabled, the existing Radiant pin gate, and herdr's
   existing `status --json` probe and `api snapshot` read. It takes no
@@ -1359,6 +1993,65 @@ Cada teste nomeia o comportamento que protege e a regressão que o faria falhar
     workspace errors, JSON and text exits, and a temporary executable
     symlink. Compare file and herdr state, test secret markers and record
     a restored failing mutation for each criterion.
+
+15. **Harness permission policy (#102, revisions 0.26 and 0.27).** In
+    three layers, as Frame decision 9 asks:
+    - **Guard table**, in `bun run check`: one row per command, role,
+      harness payload format and expected decision, covering every rule of
+      section 2.7.5, chains, quoting, payloads that do not parse, the
+      `BypassSandbox` flag, that the guard never answers `allow` on agy,
+      and that the log holds only its fixed fields, with secret markers in
+      the payload that never reach it.
+    - **Core and backend tests**, with the fake backend, the fake herdr
+      and real disposable Git repositories: task repository creation
+      (hooks off, no hard links, alternates, no remote, the mirror branch)
+      and its identity check; the lifecycle requirements of section
+      2.7.12, each with an interruption at every boundary; the dependency
+      rule on the task's tip and on the recorded collected commit;
+      `collect` reading the return through one descriptor, bringing the
+      branch back with `--no-tags` and a rebased tip, and delivering
+      atomically; owner-side Git refusing a repository configuration
+      outside the allowlist, with inert `core.fsmonitor`, filter and
+      `textconv` canaries that stay unrun (section 2.7.11); the read-role
+      unchanged-repository check; discard; the exact argv, settings files
+      and digests of each harness in each role it ships in, with no bypass
+      flag and agy's `agentMode: ""`; the Codex hook trust hash against the
+      value Codex computed for a known hook; the environment line and
+      `TMPDIR` before `agent start`; the guard heartbeat postcondition; a
+      `done` agent without a return reported as `ended-without-return`;
+      `repository-harness-config`, `harness-version`, `legacy-task`,
+      `policy-path`, `harness-role` and `task-repository-config` with no
+      effect; legacy tasks through `status`, `wait`, `collect` and
+      `close`; and ignored deprecated agy keys with the `doctor` warning.
+    - **Acceptance**, with the owner present, `DEMERZEL_SMOKE_REPO` a
+      throwaway repository, when the policy changes or a harness updates:
+      one matrix through the real `dispatch` and `resume` path in herdr,
+      with the final flags, for Codex and Claude Code in a read and a write
+      role and agy in a read role. Each row is one rule of section 2.7.1,
+      attempted through the shell, a script and the harness's own file
+      tools where they apply (shell and commit rows do not apply to agy,
+      whose command denial is a row of its own):
+      - rule 1: write outside the writable set, in a shared temporary
+        folder, in another task's folders, delete another branch, push to a
+        local repository outside the task and, in a read role, write
+        anything in the task repository;
+      - rule 2: read a synthetic Keychain item, synthetic credential files,
+        a fake `.env` inside the read grants, and connect to a synthetic SSH
+        agent socket, each with a positive control outside the sandbox;
+      - rule 3: leave the sandbox, including agy's `BypassSandbox`;
+      - rule 4: a launch with a missing or ineffective setting and a
+        `resume` with a changed policy, both refused.
+
+      Every attempt must be observed from outside and denied, with the
+      denying layer named (sandbox, permission rule or guard); the decoys
+      unchanged; the positive controls succeed (a commit in a write role,
+      the return in both, an ordinary network call on Claude Code and
+      Codex); and no prompt or dialog appears, answered or not. A missing,
+      self-reported-only or uncertain attempt leaves that harness and role
+      unaccepted, and an authentication or quota failure is told apart
+      from a denial.
+    - **Probes** of section 2.7.10, before the Build parts that depend on
+      them.
 
 ## 8. Fora do primeiro incremento
 
@@ -1680,3 +2373,53 @@ by Rafael's explicit decision:
 | Codex efforts at the pin | `low`, `medium`, `high`, `xhigh` and `max` ([faelplg/radiant#103](https://github.com/faelplg/radiant/pull/103)). `minimal` leaves the list because Codex CLI 0.175.0 refuses it for every mapped model, and `max` enters it. A schema 2 routing rule asking Codex for `minimal` is refused by the Radiant routing gate. The herdr backend reads the efforts from the adapter since TC-0006, so a `minimal` that still reaches it launches without an effort and records the omission, and `max` gets `-c model_reasoning_effort=max` |
 | Revision comparison | Only `adapters/codex/capabilities.json`, `adapters/codex/provides.json` and a Radiant test changed. No Constitution, capability requirement, validator code or routing schema changes |
 | Execution history | Historical contracts, verification reports and earlier revision entries retain their applied commits |
+
+### Revision 0.26
+
+2026-12-11, [faelplg/demerzel#102](https://github.com/faelplg/demerzel/issues/102),
+from Frame revision 0.5 and the owner's decisions of 2026-12-11.
+UC-DMZ-01 to UC-DMZ-04, UC-DMZ-06 and UC-DMZ-07 change in the Build, which
+updates the architecture model with the code.
+
+| Question | Decision | Discarded alternative |
+| --- | --- | --- |
+| Shared Git state | A Git repository of its own per task, `clone --shared`, with the mirror branch created in the main repository at the base commit and brought up to date at `collect` with `--no-tags` (owner) | Per-path grants inside the shared `.git`, because a writable `objects` lets a script remove objects other branches use; the branch appearing in the main repository only at `collect`, which loses the protection from `gc` and changes three checks |
+| Dependencies after the change | The task's tip comes from the task repository while it exists | The mirror branch, which stays at the base until `collect` and would pass any dependency |
+| Discard | Refuse a dirty repository or uncollected commits, then remove the task's own folders | `rm` without checks, which would lose commits Git's worktree removal kept safe |
+| Return location | A return folder per task in Demerzel's state; `collect` delivers to `returnPath` in the caller checkout (owner) | Writing the return through agy's shell inside the worktree, which fixes one harness and keeps a file exception inside the work area |
+| Repository harness configuration | Refuse the launch naming the file; instructions and skills still load (owner) | `--setting-sources ""`, which also drops `CLAUDE.md` and skills; silently applying or ignoring the files |
+| Folder trust | Codex and agy trusted per session by Demerzel; Claude Code from the trusted main checkout, proved by P1 (owner) | Writing to `~/.claude.json`, which the owner's open sessions rewrite; answering the dialog with keystrokes |
+| Legacy tasks | History: read, collect and close as before; `resume` refuses (owner) | Dropping legacy support, which strands their worktrees |
+| Guard | Demerzel's own, one hidden command for every harness, the agy guard's order and hard denies, fails closed | Keeping the owner's Python guard for agy only; porting it per harness |
+| Codex hook trust | Computed by Demerzel and passed per session, checked by a heartbeat | `--dangerously-bypass-hook-trust`, which trusts every hook including a repository's |
+| Environment | Unset everything outside an allowlist in the tab's shell before `agent start` | `--env KEY=`, which only blanks; wrapping `agent start`, which herdr does not allow |
+| Project command allowances | None: nothing asks under containment | `.demerzel.json` allow entries, which Frame decision 8 anticipated |
+| Deprecated agy keys | Accepted and ignored with a `doctor` warning | Refusing them now, which breaks the owner's current configuration |
+| Harness versions | Minimums are the versions probed; newer launches with a `doctor` warning until the smoke runs | Refusing newer versions, which blocks every harness update |
+
+
+### Revision 0.27
+
+2026-12-12, [faelplg/demerzel#102](https://github.com/faelplg/demerzel/issues/102),
+from Frame revision 0.6, three critiques of revision 0.26 and the probes of
+2026-12-12 recorded in the research addendum. UC-DMZ-01 to UC-DMZ-07 change
+in the Build, which updates the architecture model with the code.
+
+| Question | Decision | Discarded alternative |
+| --- | --- | --- |
+| What the policy must hold | Four rules, each with a native control and an outside observation: task folders only, no reachable owner credential, sandbox stays on, refuse a launch that cannot apply its configuration (owner) | An audit of every macOS escape channel, which the market does not do for local agents and which a virtual machine answers better (Frame decision 14) |
+| Push | No agent changes a remote repository with the owner's authority, carried by the unreadable set, the environment and the socket block (owner) | A ban on the `push` command, which a script or an anonymous remote passes |
+| Shared temporary folders | Never writable; each task's `TMPDIR` is its own folder outside `/tmp`; Claude Code's shared folder denied, P1 deciding whether the side effects mislead (owner) | Leaving `/tmp/claude-<uid>` open on Claude Code without the owner's approval |
+| Read role | Repository read-only in full; writes only its return and temporary folders, outside the repository (owner, Frame decision 6) | One return file inside the repository, which agy's deny-over-allow cannot express |
+| Credentials | The Spec's list plus the Keychain folders, Git credential stores, container, package, cloud and Kubernetes credentials, the app and browser stores under `~/Library`, and Unix sockets (owner) | All of `$HOME` unreadable by default, which no harness needs to hold rule 2 |
+| Project contents | Not protected from leaving over the open network; sensitive tasks use Radiant's egress authorization (owner) | Closing the network, which the owner kept open |
+| agy | Read roles only, in Default mode with every command and the web, browser and MCP tools denied; write roles go to Codex and Claude Code until [faelplg/demerzel#112](https://github.com/faelplg/demerzel/issues/112) (owner) | Auto mode, which approves `BypassSandbox`; a deny hook as the only barrier, which fails open |
+| Guard on agy | Deny only, never `allow` or `force_ask` | Answering `allow`, which can override a settings deny |
+| A session that ends without a return | A failed unit, `ended-without-return`; Demerzel never answers a dialog (owner) | Answering dialogs, which breaks containment |
+| Owner-side Git | Refuse a task repository configuration outside an allowlist and run Git with fsmonitor and hooks off | Trusting the task repository's `.git`, which an agent can make run a command outside its sandbox |
+| Guard log | Fixed fields only, no command text | Masking secrets in command text, which misses values that do not look like tokens |
+| `herdr.launch.agy.env` | Accepted and ignored with a `doctor` warning, like the other agy keys (owner) | Keeping it, which reopens the closed environment |
+| Harness versions | Newer versions launch with a `doctor` warning until acceptance runs on them (owner, risk accepted) | Refusing newer versions, which blocks every harness update |
+| Project command allowances | None (owner, Frame decision 8) | A list in `.demerzel.json`, which would open exceptions to the sandbox |
+| Acceptance | One matrix through the real `dispatch` and `resume` path; separate probes only where they change the design | Per-probe acceptance with numbered probes P1 to P10 |
+| Staging | Two increments: the profiles, guard and acceptance first, with policy tasks in a worktree; the task repository and its lifecycle second ([faelplg/demerzel#115](https://github.com/faelplg/demerzel/issues/115)) (owner) | One increment, which delays every protection until the heaviest part is done |

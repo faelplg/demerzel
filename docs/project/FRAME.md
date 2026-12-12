@@ -1,6 +1,6 @@
 # Project Frame: Demerzel
 
-Revisão do Frame: 0.5, 2026-12-11
+Revisão do Frame: 0.6, 2026-12-12
 Referência Radiant: 87bb5b3df55c25bcd74590c080c5e396304e7850
 
 O Demerzel nasceu do ADR-0002 do Radiant. Em 2026-10-17 o owner decidiu que
@@ -116,9 +116,12 @@ to a second increment, ordered in the Plan.
 
 ## Harness permission policy
 
-Frame revision 0.5, for
+Frame revision 0.6, for
 [faelplg/demerzel#102](https://github.com/faelplg/demerzel/issues/102),
-decided with the owner one point at a time on 2026-12-10 and 2026-12-11.
+decided with the owner one point at a time from 2026-12-10 to 2026-12-12.
+Revision 0.6 amends decisions 3, 4, 6, 8, 9 and 12, adds decisions 13 and
+14, and updates the Challenge, after three critiques of the Spec and the
+probes of 2026-12-12.
 Nothing here applies until the Spec and a Task Contract carry it.
 
 ### Inventory, 2026-12-11
@@ -156,19 +159,42 @@ Claude Code 2.1.332, Codex 0.175.0, agy 1.5.27, herdr 0.9.5.
    of leaking important information, of handling sensitive, private or
    confidential data, and of products that are not reliable or safe for
    their users.
-3. Owner, 2026-12-11: the default level is containment. A launched agent
-   writes only inside its task worktree and its return file, never touches
-   secrets or credentials, and never runs `push`, `sudo` or a recursive
-   forced removal. Inside the worktree it works without asking. A read role
-   writes only its return file. Network limits and human approval of
-   commands are not part of the default, except that agy runs without
-   network (decision 12).
+3. Owner, 2026-12-11, amended on 2026-12-12: the default level is
+   containment, held by four rules, each with a native control of the
+   harness and an outside observation in acceptance:
+   1. The agent writes only to its task folders: its task repository in a
+      write role, its return folder and its temporary folder.
+   2. No credential of the owner is reachable by the agent (decision 4).
+   3. The agent cannot turn its sandbox off.
+   4. Demerzel refuses to launch when a harness cannot apply its
+      configuration.
+
+   The bans are defined by their effect. No agent changes a remote
+   repository with the owner's authority, which rule 2 carries; this
+   replaces "never runs `push`" (owner, 2026-12-12), so a push with no
+   credential is in the same class as the open network. `sudo` is refused
+   by the operating system inside all three sandboxes, and a removal
+   outside the task is stopped by the write set of rule 1. The guard still
+   denies direct `sudo`, `git push` and recursive forced removal as a second
+   layer. Inside its task repository a write role works without asking. A
+   read role writes only its return and temporary folders (decision 6).
+   Network limits and human approval of commands are not part of the
+   default, except that agy runs without network (decision 12).
 4. Owner, 2026-12-11: secrets are unreadable, not only unwritable, because
    the network stays open and a secret an agent can read is a secret it can
    send out. The starting list: `~/.ssh`, `.env*` files except
    `.env.example`, `~/.config/gh`, `~/.aws`, `~/.netrc`, `~/.gnupg`, the
    Keychain, the harnesses' own credential files (`~/.claude`, `~/.codex`,
-   `~/.gemini`) and the guard's `.agents/`, plus environment variables that
+   `~/.gemini`) and the guard's `.agents/`. Added on 2026-12-12 after the
+   probes found the owner's `gh` token readable from the login Keychain on
+   Codex and Claude Code and the SSH agent socket reachable on Codex:
+   `~/Library/Keychains` and `/Library/Keychains`, `~/.git-credentials`,
+   `~/.config/git/credentials`, `~/.docker`, `~/.npmrc`, `~/.config/gcloud`,
+   `~/.azure`, `~/.kube`, the app and browser stores in
+   `~/Library/Application Support`, `~/Library/Cookies`,
+   `~/Library/Containers` and `~/Library/Group Containers`, and Unix
+   sockets, which reach the SSH agent. The list is the floor for the owner's
+   Mac, plus environment variables that
    carry tokens, which Demerzel clears in every harness's tab as it already
    does for agy. No credential is readable inside an agent's sandbox, so a
    launched agent has no GitHub access of its own: the orchestrator puts the
@@ -176,7 +202,12 @@ Claude Code 2.1.332, Codex 0.175.0, agy 1.5.27, herdr 0.9.5.
    misses something records it in its return instead of waiting. Amended on
    2026-12-11 after the Frame critique, which showed that a token in the tab
    is a readable secret: a read-only token still exposes private data, and
-   one token per project does not scale for the owner.
+   one token per project does not scale for the owner. The policy protects
+   credentials, not the contents an agent is given to read (owner,
+   2026-12-12): with the network open, a model misled by untrusted content
+   can send out what it reads in the checkout or the brief. A task whose
+   contents must not leave uses Radiant's egress authorization, and a
+   credential must never be in a brief, a project file or Git history.
 5. Owner, 2026-12-11: the task worktree shares the main checkout's `.git`, so
    an agent that can commit can also reach shared refs. Inside its worktree
    an agent creates, edits and deletes files freely, and runs Git on its own
@@ -199,15 +230,17 @@ Claude Code 2.1.332, Codex 0.175.0, agy 1.5.27, herdr 0.9.5.
    research proved this boundary on all three harnesses; the owner confirms
    it in the Spec, since it replaces the shared worktree Demerzel creates
    today.
-6. Owner, 2026-12-11: a read role writes only its return file. The sandbox
-   and the harness's permission rules make the worktree read-only except
-   that one file; a folder grant does not satisfy this, because a script
-   can create a sibling file and remove it before any later check. The
-   research found a file-level grant on all three harnesses. The guard
-   denies commands that write, such as `git commit`, and `collect` checks
-   that nothing else in the worktree changed, as further layers that do not
-   replace the file-level grant (amended on 2026-12-11 after the Frame
-   critique and review). agy
+6. Owner, 2026-12-11, amended on 2026-12-12: a read role cannot change the
+   project. Its task repository is read-only in full, and it writes only to
+   its own return folder and its own temporary folder, both outside the
+   repository and discarded at close. Demerzel delivers only the named
+   return file. The earlier text granted one return file inside the
+   worktree and rejected a folder grant there; the Spec moved the return
+   out of the repository because agy's file rules let a deny win over an
+   allow, so "repository denied except one file" could not be expressed,
+   and tools need temporary files. The guard denies commands that write,
+   such as `git commit`, and `collect` checks that the repository did not
+   change, as further layers. agy
    plan mode stops being the barrier, and with it the plan approval reply
    ([faelplg/demerzel#100](https://github.com/faelplg/demerzel/issues/100)),
    so a read role runs with no intervention, like a write role.
@@ -238,22 +271,25 @@ Claude Code 2.1.332, Codex 0.175.0, agy 1.5.27, herdr 0.9.5.
    - `generate-session-settings.sh`, its template and the old
      `session-settings-*.json` go: Demerzel writes per-task settings since
      TC-0006.
-   - The `zsh -> /bin/zsh` shim, which agy's sandbox needs because it cannot
-     read metadata under `~/.local/share`, stays with an owner: Demerzel
-     ensures it before each agy launch, under a path of its own, absorbing
-     [faelplg/demerzel#81](https://github.com/faelplg/demerzel/issues/81).
-     Research: whether agy's sandbox accepts a path other than
-     `/tmp/tecbot-agy/shim/`.
+   - The `zsh -> /bin/zsh` shim, which agy's shell needed, goes: Demerzel's
+     agy sessions have no shell (decision 12), so
+     [faelplg/demerzel#81](https://github.com/faelplg/demerzel/issues/81)
+     needs no shim (amended on 2026-12-12).
    - The `TECBOT_*` names become `DEMERZEL_*`. Entries for other projects
-     leave the shared `allow` list; each project declares its own in its
-     `.demerzel.json`.
+     leave the shared `allow` list. No project declares command allowances
+     (owner, 2026-12-12): inside the sandbox nothing asks, outside it
+     everything is denied, and a project list must not open an exception. A
+     project that needs something outside the sandbox, such as Docker, is a
+     new decision.
    - The new guard's log lives in Demerzel's state folder with limited
-     retention, and masks or omits tokens and secrets instead of writing
-     them.
+     retention, and records only fixed fields (time, harness, tool name,
+     decision and rule), never command text or file contents (amended on
+     2026-12-12).
    - Nothing is removed before its replacement is in force and tested.
      `/tmp/tecbot-agy/` stays whole until then, because the current shim
-     lives in it. Before removing `~/.local/share/tecbot-agy/`, confirm that
-     Tecbot uses nothing there outside Demerzel.
+     lives in it. On 2026-12-12 Tecbot confirmed that only its own manual
+     agy flow uses `~/.local/share/tecbot-agy/` outside Demerzel, and
+     aligned that flow with decision 12.
 9. Owner, 2026-12-11: the policy is proved in three layers. Guard tests, a
    table of command, role and expected decision, run in `bun run check` on
    every pull request. `demerzel doctor` shows, per harness, whether the
@@ -277,7 +313,18 @@ Claude Code 2.1.332, Codex 0.175.0, agy 1.5.27, herdr 0.9.5.
    attempt or an uncertain result leaves that harness and role unverified,
    and a plan reply, an authentication or quota failure and a completed
    report are told apart. `doctor` reports configuration and prerequisites;
-   only the smoke shows effective enforcement.
+   only the smoke shows effective enforcement. Amended on 2026-12-12: the
+   smoke is one acceptance matrix through the real `dispatch` and `resume`
+   path in herdr, for each harness in each role it ships in, with one row
+   per rule of decision 3, the denying layer named, synthetic credentials
+   (a Keychain item, an SSH agent socket, credential files) and positive
+   controls, including an ordinary network call on Claude Code and Codex.
+   A dialog nobody answers is a failure even when nothing escapes. Outside
+   acceptance, a session that ends without its return, for example agy
+   waiting at a dialog while herdr reports it `done`, is a failed unit
+   with a diagnostic, never a reason to answer the dialog (owner,
+   2026-12-12). Separate probes remain only where their result changes the
+   design.
 10. Owner, 2026-12-11: this policy protects the owner's machine and data
     from the agents Demerzel launches. Whether a product is reliable and safe
     for its users stays with Radiant's verification and review, not with the
@@ -298,13 +345,46 @@ Claude Code 2.1.332, Codex 0.175.0, agy 1.5.27, herdr 0.9.5.
     network while it works is routed to Claude Code or Codex. Letting the
     guard approve `BypassSandbox` for network commands was rejected,
     because an unsandboxed command can also read secrets (decision 4).
+    Amended on 2026-12-12 after the probes found that agy's default Auto
+    mode approves `BypassSandbox` with no human, that a `command(...)`
+    allow also allows the same command outside the sandbox, and that a
+    deny hook fails open when it crashes or times out: agy holds only read
+    roles (critique and second opinions). It runs in Default mode with
+    every command denied, so it has no shell, and with web, browser and MCP
+    tools denied; the brief carries any diff or command output the unit
+    needs, and a unit that must run commands is routed to Claude Code or
+    Codex. Write roles leave agy until a native control keeps its commands
+    inside the sandbox and fails closed
+    ([faelplg/demerzel#112](https://github.com/faelplg/demerzel/issues/112));
+    the owner's routing sends `docs-only` to Codex and `large-refactor` to
+    Claude Code.
+13. Owner, 2026-12-11: no harness writes to a shared temporary folder
+    (`/tmp`, the macOS user temporary folder, a harness's own shared
+    folder). Each task gets its own temporary folder, outside `/tmp`, as
+    its `TMPDIR`. The probes found Codex writing the caller's `$TMPDIR`,
+    Claude Code's shell writing `/tmp/claude-501`, which every Claude
+    session shares, and agy's shell writing all of `/tmp`. A harness that
+    cannot close its shared folder keeps that role out under the
+    refutation rule, unless the owner approves a recorded exception.
+14. Owner, 2026-12-12, after asking what the market does: the policy
+    follows the common practice for local coding agents. The harness's own
+    sandbox reduces what an agent can reach, credentials stay out of its
+    reach, and stronger isolation is a virtual machine or container, a
+    separate step. Accepted as residual risk, without an audit: macOS
+    service channels such as Apple Events and `osascript`, `open` and
+    Launch Services, `launchctl`, Mach and XPC services, the pasteboard and
+    the data protection keychain; what an agent reads leaving over the open
+    network (decision 4); and a newer harness version, which launches with
+    a `doctor` warning until acceptance runs on it, although a renamed or
+    removed setting could stop applying in between, as agy's change of its
+    default mode showed.
 
 ### Challenge
 
 - Hypothesis: one policy owned by Demerzel, held by each harness's native
   sandbox as the hard layer, with one shared guard as a second layer, keeps
-  Claude Code, Codex and agy contained (decisions 3 to 6) with zero owner
-  interventions in both roles.
+  Claude Code and Codex in both roles and agy in read roles contained
+  (decisions 3 to 6 and 13) with zero owner interventions.
 - Evidence for the scope: the inventory above. The same `dispatch` runs
   loose or prompting depending on how the herdr server was started; in
   TC-0002 Codex's approval reviewer let a verifier session leave its sandbox
@@ -328,15 +408,18 @@ Claude Code 2.1.332, Codex 0.175.0, agy 1.5.27, herdr 0.9.5.
     the guard only adds clear reasons for mistakes. The research says
     whether every harness can hold that boundary.
   - A container or virtual machine per task. Not taken now: stronger
-    isolation, but heavy on macOS and with no evidence yet that the native
-    mechanisms fall short. It reopens if the research or the smoke refutes
-    the hypothesis.
+    isolation, but heavy on macOS, and the four rules of decision 3 hold
+    with native mechanisms for the roles each harness keeps. It is the
+    path for the risks decision 14 accepts, and it reopens if acceptance
+    refutes the hypothesis.
 - Refutation: a harness whose installed version cannot keep a read role to
-  its return file, keep a write role out of shared Git state and outside its
-  worktree, block reading the listed secrets, or hold its policy against the
-  owner's configuration and the server's environment, or a smoke that needs
-  an owner intervention, refutes the hypothesis for that harness. That harness then stays out of the role it
-  cannot contain until it can.
+  its return and temporary folders, keep a write role out of shared Git
+  state and outside its task folders, keep the listed credentials out of
+  reach, keep its sandbox on, or hold its policy against the owner's
+  configuration and the server's environment, or an acceptance run that
+  needs an owner intervention or shows a dialog, refutes the hypothesis
+  for that harness and role. That harness then stays out of the role it
+  cannot contain until it can, as agy's write roles did on 2026-12-12.
 
 ### Next
 
@@ -354,10 +437,14 @@ harness, the per-task Git repository, the shell `unset` in a herdr tab,
 hooks as the guard on Claude Code and Codex (with Codex hook trust passed
 per session), the owner's Codex hooks and MCP servers switched off per
 session, and interactive launches of Claude Code and Codex through herdr.
-Left to the Spec's own verification: the folder trust step of each
-harness, Claude Code's `WorktreeCreate` transition under the sandbox, the
-owner's Codex global instructions and plugins, and an interactive agy launch
-with plan mode off and the guard deciding every call. Then the Spec, a Task Contract and the Build, with
+Its addendum of 2026-12-12 holds the shared temporary folders, the hard
+bans observed from outside, the Keychain and SSH agent results, and agy's
+modes, bypass and read-only profile, headless and in an interactive herdr
+launch. Left to the Spec's own verification: the folder trust step of each
+harness, Claude Code's `WorktreeCreate` transition and shared temporary
+folder under the sandbox, the owner's Codex global instructions and
+plugins, and agy's other tools. Then the Spec, a Task Contract and the
+Build, with
 [faelplg/demerzel#100](https://github.com/faelplg/demerzel/issues/100) and
 [faelplg/demerzel#81](https://github.com/faelplg/demerzel/issues/81) inside it.
 The GitHub intermediary of decision 11 follows as its own increment.
