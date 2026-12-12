@@ -1,19 +1,15 @@
 // Session policy only. Tool-call decisions remain in the user's Python guard.
+// Default mode with proceed-in-sandbox: commands run inside agy's terminal
+// sandbox without asking, and leaving it (BypassSandbox) asks, which a
+// headless session denies. Auto mode approves BypassSandbox with no human,
+// and a command(...) allow also lets that command run outside the sandbox
+// (#113, research addendum of 2026-12-12), so allow holds no command rule.
 export const policy = {
-  agentMode: "auto",
+  agentMode: "",
+  toolPermission: "proceed-in-sandbox",
   allowNonWorkspaceAccess: true,
   permissions: {
-    allow: [
-      "command(git status)", "command(git diff)", "command(git log)",
-      "command(git show)", "command(git branch)", "command(git rev-parse)",
-      "command(rg)", "command(ls)", "command(cat)", "command(head)",
-      "command(bun run typecheck)", "command(regex:bun run lint(:.*)?)",
-      "command(bun test)", "command(regex:bun run test(:.*)?)", "command(bun run check)",
-      "command(regex:DEMERZEL_RADIANT_ROOT=\\S+ bun run check)",
-      "command(bun run scenario:herdr)", "command(python3 -m pytest)",
-      "command(python3 -m unittest)", "command(python3 validators/check_repository.py)",
-      "command(swift build -c release --package-path app)",
-    ],
+    allow: [] as string[],
     ask: ["command(git push)", "command(git commit)", "command(git reset)", "command(git checkout)", "command(git rebase)", "command(rm)"],
     deny: ["command(sudo)", "command(rm -rf)", "write_file(.env)", "write_file(<HOME>/.ssh)"],
   },

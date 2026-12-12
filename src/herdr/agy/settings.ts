@@ -13,6 +13,7 @@ export function writeAgySettings(input: { file: string; worktree: string; home: 
     if (!trusted.includes(worktree)) trusted.push(worktree);
     const settings = {
       agentMode: policy.agentMode,
+      toolPermission: policy.toolPermission,
       allowNonWorkspaceAccess: policy.allowNonWorkspaceAccess,
       trustedWorkspaces: trusted,
       permissions: { ...policy.permissions, deny: policy.permissions.deny.map((entry) => entry.replace("<HOME>", () => input.home)) },
