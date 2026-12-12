@@ -1,7 +1,7 @@
 # Plan: Demerzel
 
-Plan revision: 0.23, 2026-12-11
-Spec: [revision 0.26](SPEC.md)
+Plan revision: 0.24, 2026-12-12
+Spec: [revision 0.27](SPEC.md)
 Referência Radiant: 87bb5b3df55c25bcd74590c080c5e396304e7850
 
 O comportamento está na Spec; este Plan só ordena os incrementos e diz que
@@ -84,19 +84,27 @@ Revision 0.22 accompanies Spec 0.25 and the Radiant pin 87bb5b3 (`87bb5b3df55c25
 
 18. Harness permission policy
     ([faelplg/demerzel#102](https://github.com/faelplg/demerzel/issues/102),
-    Spec section 2.7, UC-DMZ-01 to UC-DMZ-04, UC-DMZ-06 and UC-DMZ-07).
+    Spec section 2.7, UC-DMZ-01 to UC-DMZ-07).
     Contract. Absorbs
     [faelplg/demerzel#100](https://github.com/faelplg/demerzel/issues/100),
-    since plan mode leaves, and
-    [faelplg/demerzel#81](https://github.com/faelplg/demerzel/issues/81), the
-    shim. Order by risk: the probes P1 to P10 of Spec section 2.7.10 first,
-    without Demerzel code, so a failed premise goes back to the owner before
-    the Build; then the guard and its table; then the task repository, the
-    return folder and `collect`; then the launch on each harness; then
-    `doctor`. [faelplg/demerzel#107](https://github.com/faelplg/demerzel/issues/107)
-    lands before this increment's smoke. Closes with `bun run check`, the
-    herdr scenario, the smoke of Spec section 7, item 15, with zero owner
-    interventions, and an independent critique. The GitHub intermediary of
+    since plan mode leaves, and closes
+    [faelplg/demerzel#81](https://github.com/faelplg/demerzel/issues/81),
+    since agy has no shell and needs no shim. Order by risk: the probes of
+    Spec section 2.7.10 first, without Demerzel code, so a failed premise
+    goes back to the owner before the Build; then the guard and its table;
+    then owner-side Git (section 2.7.11), the task repository and its
+    lifecycle requirements (section 2.7.12), the return folder and
+    `collect`; then the launch on each harness, with agy in read roles
+    only; then `doctor`.
+    [faelplg/demerzel#107](https://github.com/faelplg/demerzel/issues/107)
+    lands before this increment's acceptance, and the guard log's retention
+    follows
+    [faelplg/demerzel#110](https://github.com/faelplg/demerzel/issues/110).
+    Closes with `bun run check`, the herdr scenario, the acceptance matrix
+    of Spec section 7, item 15, with zero owner interventions and no
+    dialog, and an independent critique. agy write roles wait for
+    [faelplg/demerzel#112](https://github.com/faelplg/demerzel/issues/112),
+    and the GitHub intermediary of
     [faelplg/demerzel#109](https://github.com/faelplg/demerzel/issues/109)
     follows as its own increment.
 

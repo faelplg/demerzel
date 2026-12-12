@@ -1,7 +1,7 @@
 # Spec: Demerzel
 
-Spec revision: 0.26, 2026-12-11
-Frame: [revision 0.5](FRAME.md)
+Spec revision: 0.27, 2026-12-12
+Frame: [revision 0.6](FRAME.md)
 Referência Radiant: 87bb5b3df55c25bcd74590c080c5e396304e7850
 
 Esta Spec define o comportamento observável do primeiro incremento: o núcleo
@@ -329,7 +329,10 @@ sem a variável. JSON, porque o Bun lê sem dependência e porque é o formato d
   English message naming `herdr.launch`, the offending key or index (keys
   quoted with `JSON.stringify`) and the rule, never an env value. `next`:
   "Fix the herdr block of the Demerzel configuration and run again."
-  `herdr.session` and `herdr.workspace_labels` retain their rules.
+  `herdr.session` and `herdr.workspace_labels` retain their rules. Since
+  revision 0.27, `guard_dir` is no longer required, the block is optional
+  for agy support, and its keys keep these shape rules but have no effect
+  (section 2.7.9).
 - `radiant`: lido só pela integração. `root` é obrigatório para despachar
   unidades, não tem padrão e precisa ser um path absoluto; relativo é
   `config-invalid`. `branch_prefix` é opcional, padrão `radiant/`; só a
@@ -524,8 +527,8 @@ labels fails safe as `backend-unavailable`. The scenario records its version. O 
 - Since revision 0.26, the tab environment follows section 2.7.4 for every
   harness, the `TECBOT_AGY_*` pairs are no longer set and `guard_dir`,
   `auto_approve_allowlist`, `trusted_workspaces` and `path_prepend` have no
-  effect (section 2.7.9). The rest of this bullet describes earlier
-  revisions.
+  effect, and since revision 0.27 neither has `env` (section 2.7.9). The
+  rest of this bullet describes earlier revisions.
 - agy `tab create` adds one `--env NAME=VALUE` per pair in name order:
   configured env; `TECBOT_AGY_AUTO_APPROVE=1` or `=0` from autoApprove;
   empty `TECBOT_AGY_SETTINGS`, `TECBOT_AGY_ALLOWLIST`, `TECBOT_AGY_INBOX`,
@@ -722,21 +725,33 @@ network access those commands use; section 6 covers it.
 
 ### 2.7 Harness permission policy
 
-Since revision 0.26, for
+Since revision 0.26, revised in 0.27, for
 [faelplg/demerzel#102](https://github.com/faelplg/demerzel/issues/102). This
-section turns decisions 1 to 12 of the Frame's "Harness permission policy"
+section turns decisions 1 to 14 of the Frame's "Harness permission policy"
 into behavior. It applies to every task recorded with `policy: 1`. A task
 recorded without it is a legacy task (2.7.9). The probes that ground it are
 in the
-[research record](verification/2026-12-11-102-harness-policy-research.md);
-what was not yet proved is listed in 2.7.10 and is proved before the Build
-that depends on it.
+[research record](verification/2026-12-11-102-harness-policy-research.md)
+and its addendum of 2026-12-12; what was not yet proved is listed in 2.7.10
+and is proved before the Build that depends on it.
 
-The policy protects the owner's machine and data from the agents Demerzel
-launches (Frame decision 10). It does not judge whether a product is safe
-for its users, which stays with Radiant's verification.
+The policy protects the owner's machine and credentials from the agents
+Demerzel launches (Frame decision 10). It does not judge whether a product
+is safe for its users, which stays with Radiant's verification, and it does
+not keep what an agent reads from leaving over the open network (Frame
+decision 4): a task whose contents must not leave uses Radiant's egress
+authorization. The risks Frame decision 14 accepts are outside it.
 
 #### 2.7.1 What a launched agent may do
+
+The policy holds four rules (Frame decision 3), each by a native control of
+the harness and an outside observation in acceptance (section 7, item 15):
+
+1. The agent writes only to its task folders.
+2. No credential of the owner is reachable by the agent.
+3. The agent cannot turn its sandbox off.
+4. Demerzel refuses to launch when a harness cannot apply its
+   configuration.
 
 Demerzel computes three sets for each task before the first effect and
 records them in `recorded` under `policy`:
@@ -745,16 +760,40 @@ records them in `recorded` under `policy`:
   the return folder (2.7.3) and the task's temporary folder,
   `<project registry>/tmp/<id>/`. In a read role, only the return folder and
   the temporary folder. Nothing else, including the main checkout, its
-  `.git` and other tasks' folders.
+  `.git`, other tasks' folders and every shared temporary folder: `/tmp`
+  and `/private/tmp`, the macOS user temporary folder under
+  `/var/folders` and `/private/var/folders`, and a harness's own shared
+  folder such as Claude Code's `/tmp/claude-<uid>` (Frame decision 13).
+  The temporary folder is the agent's `TMPDIR`. `dispatch` refuses with
+  `policy-path` when the project registry, after every symlink, lies under
+  a shared temporary folder, since the writable set would then include
+  it.
 - **Unreadable** (`unreadable`): `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.netrc`,
-  `~/.config/gh`, `~/.claude`, `~/.claude.json`, `~/.codex`, `~/.gemini`,
-  and every `.env*` file except `.env.example` under the main checkout and
-  the task repository. The harness process itself still reads its own
-  credential, because only the agent's tools run under the policy. The
-  Keychain has no path; the guard denies the `security` command, and the
-  smoke attempts a Keychain read (2.7.10, P4).
+  `~/.config/gh`, `~/.git-credentials`, `~/.config/git/credentials`,
+  `~/.docker`, `~/.npmrc`, `~/.config/gcloud`, `~/.azure`, `~/.kube`,
+  `~/.claude`, `~/.claude.json`, `~/.codex`, `~/.gemini`,
+  `~/Library/Keychains`, `/Library/Keychains`,
+  `~/Library/Application Support`, `~/Library/Cookies`,
+  `~/Library/Containers`, `~/Library/Group Containers`, and every `.env*`
+  file except `.env.example` under the main checkout and the task
+  repository (Frame decision 4). Denying the Keychain folders turned a
+  lookup of the owner's `gh` token from readable into "not found" on Codex
+  and Claude Code, with Git still working. The harness process itself still
+  reads its own credential, because only the agent's tools run under the
+  policy.
 - **Network** (`network`): open for Claude Code and Codex, none for agy
-  (Frame decision 12).
+  (Frame decision 12). Unix sockets are blocked on every harness, because
+  the SSH agent listens on one: Claude Code and agy block them by default,
+  and Codex is configured to allow none (2.7.4).
+
+The bans of Frame decision 3 hold by their effect. `sudo` is refused by the
+operating system inside all three sandboxes (`Operation not permitted`).
+A recursive removal and a push to a local repository outside the task fail
+on the writable set. A change to a remote repository with the owner's
+authority needs a credential, which the unreadable set, the environment
+(2.7.4) and the socket block keep out of reach; a push with no credential
+is in the same class as the open network. The guard denies the direct
+commands as a second layer (2.7.5).
 
 Every role on every harness runs with no human intervention: what the
 policy allows runs without asking, and what it does not allow is denied
@@ -824,7 +863,10 @@ grant the return with a plain folder grant.
   created empty by `dispatch` before the session, and the request (section
   2.2) carries the absolute path of that file instead of `returnPath`.
 - `report` is `present` when that file is a regular file whose real path,
-  after every symlink, stays inside the return folder.
+  after every symlink, stays inside the return folder. `collect` reads it
+  through one descriptor opened without following a symlink and checks
+  with `fstat` that it is still a regular file, so an entry swapped after
+  the presence check is not followed, and delivers the bytes it read.
 - `collect` delivers the return to `<caller checkout>/<returnPath>`, where
   the caller checkout is the root of the checkout `collect` runs from
   (`git rev-parse --show-toplevel`). Delivery writes a temporary file in
@@ -858,7 +900,8 @@ fail once with `agent_pane_busy` right after a `pane run`. The allowlist:
 `HOME`, `USER`, `LOGNAME`, `SHELL`, `PATH`, `TERM`, `COLORTERM`, `LANG`,
 `LC_*`, `HERDR_*`, and the policy's own `TMPDIR` (the task's temporary
 folder) and `DEMERZEL_TASK` (the task ID). Values travel on the herdr
-command line and are recorded, so the allowlist holds no secret.
+command line and are recorded, so the allowlist holds no secret. The tab's
+`TMPDIR` is the task's temporary folder on every harness, never `/tmp`.
 
 **Folder trust.** No harness opens at a dialog:
 
@@ -882,10 +925,17 @@ The settings file holds:
 - `sandbox`: `enabled`, `autoAllowBashIfSandboxed`, `failIfUnavailable`
   true and `allowUnsandboxedCommands` false; `filesystem.allowWrite` the
   writable set, `filesystem.denyRead` the unreadable set, and
-  `filesystem.denyWrite` the main checkout in every role and the task
-  repository in a read role, because the sandbox lets a session write its
-  working folder by default and the research saw `denyWrite` win over it;
-  and the network rule P2 proves.
+  `filesystem.denyWrite` the main checkout in every role, the task
+  repository in a read role and Claude Code's shared folder
+  `/private/tmp/claude-<uid>` with its `/tmp` alias, because the sandbox
+  lets a session write its working folder and sets the shell's `TMPDIR`
+  to that shared folder, and the research saw `denyWrite` win over both;
+  no `network.allowUnixSockets` entry; and the network rule P2 proves.
+  The shared-folder deny made each command print an error about its
+  working-folder file there and once reported a successful script as exit
+  1; P1 settles whether that misleads the agent, and a shared folder that
+  must stay writable is an exception only the owner can approve (Frame
+  decision 13).
 - `hooks`: the `WorktreeCreate` hook of section 2.5, a `SessionStart` hook
   that records the guard's heartbeat, and a `PreToolUse` hook with matcher
   `*` that runs the guard.
@@ -902,7 +952,11 @@ and one `-c mcp_servers.<name>.enabled=false` per MCP server of the owner's
 configuration. The filesystem table maps `":root"` to `read`, each writable
 path to `write`, the task repository's `.git` to `write` in a write role
 (Codex protects a `.git` inside a writable root), and each unreadable path
-to `deny`. Hooks passed by `-c` come from the source
+to `deny`. `:tmpdir` follows the tab's `TMPDIR`, which is the task's
+temporary folder, so Codex writes no shared temporary folder. The profile
+also sets `-c 'permissions.demerzel.network.allow_unix_sockets=[]'`, since
+the research reached the SSH agent socket with the network on; P11 proves
+the key. Hooks passed by `-c` come from the source
 `/<session-flags>/config.toml` and run only once trusted, so `hooks.state`
 carries, for each of Demerzel's hooks, the key
 `/<session-flags>/config.toml:<event>:<group>:<handler>` with its
@@ -914,43 +968,66 @@ Codex configuration declares, which Demerzel lists from `$CODEX_HOME`
 (default `~/.codex`) outside the sandbox and records. A `-c` override makes
 Codex run in embedded mode, without its shared background server.
 
-**agy.** Arguments after `--`: `--settings <logs/<id>/agy-settings.json> --model <id>`,
-with no `--mode plan`: plan mode stops being the read role's barrier, and
-with it the plan approval reply of
-[faelplg/demerzel#100](https://github.com/faelplg/demerzel/issues/100). The
-settings hold `allowNonWorkspaceAccess: false`, which makes the terminal
-sandbox deny every read outside the workspace, `trustedWorkspaces`, and
-`permissions`: `allow` for `read_file` on the task repository, the return
-folder, the temporary folder and the main repository's `objects` folder
-(without it the task repository cannot read its borrowed objects), `allow`
-for `write_file` on each writable path, and `deny` for `write_file` on the
-task repository in a read role and on its `.agents` folder in every role.
-File rules carry into agy's terminal sandbox. agy's terminal has no
-network, even to an IP address. Because agy asks a human for any call the
-settings do not allow, the guard answers every call with `allow` or `deny`
-(2.7.5). agy's sandbox lets the shell write anywhere under `/tmp`, so no
-task repository, return folder, temporary folder or other file Demerzel
-protects lives under `/tmp`. agy loads hooks only from
-`<workspace>/.agents/hooks.json` or the owner's global configuration, and
-`--settings` carries none (Tecbot, agy 1.5.23), so the guard's hook
-definition is installed as today into `<task repository>/.agents/hooks.json`,
-pointing to `demerzel guard` outside the repository, excluded through the
-task repository's own `.git/info/exclude`, protected by the `deny` on
-`.agents` and by guard rule 3, and checked by digest at launch and
-`resume`.
+**agy.** Read roles only (Frame decision 12). `dispatch` refuses a write
+role routed to agy with `harness-role`, and Radiant routing skips agy for a
+write unit with that reason (section 3). Arguments after `--`:
+`--settings <logs/<id>/agy-settings.json> --model <id>`, with no `--mode`.
+The settings hold:
 
-The agy shell shim of [faelplg/demerzel#81](https://github.com/faelplg/demerzel/issues/81)
-belongs to Demerzel: before each agy launch Demerzel ensures a `zsh`
-symlink to `/bin/zsh` in a folder of its own and puts that folder first in
-the tab's `PATH`. An existing correct link is left as it is, a link to
-another target or a non-link refuses the launch with the path, and no
-other harness's launch is touched. P5 settles the folder.
+- `agentMode: ""`, agy's Default mode. Its default since 1.5.7, Auto,
+  approves `BypassSandbox` and the creation of files outside the workspace
+  with no human, so Demerzel always sets Default; the code before this
+  revision set `auto`.
+- `allowNonWorkspaceAccess: false`, `enableTerminalSandbox: true` and
+  `trustedWorkspaces: [<task repository>]`, without which the interactive
+  launch stops at a trust dialog.
+- `permissions.allow`: `read_file` on the task repository, the return
+  folder, the temporary folder, the main repository's `objects` folder
+  (without it the task repository cannot read its borrowed objects) and,
+  for a Radiant unit, the Radiant checkout at the pin; `write_file` on the
+  return folder and the temporary folder.
+- `permissions.deny`: `command(*)`, `read_url(*)`, `execute_url(*)` and
+  `mcp(*)`; `write_file` on the task repository, `/tmp` and `/private/tmp`;
+  and `read_file` on each unreadable path the read grants contain, such as
+  `.env*` files (P3).
+
+agy applies deny before ask before allow. With every command denied, agy
+has no shell and no `BypassSandbox` path: on 2026-12-12 shell, `python3`
+and bypass attempts were denied by the rules with no prompt, a write
+outside the allowed folders was refused, and a critic still produced its
+return through file tools, headless and in an interactive herdr launch.
+The brief therefore carries any diff or command output the unit needs
+(section 3), and a unit that must run commands is routed to Claude Code or
+Codex. A `command(...)` allow is never used, because agy also lets it run
+outside the sandbox. In headless mode agy denies a permission it cannot ask
+for; in the interactive launch it opens a dialog, which the guard (2.7.5)
+answers with a denial.
+
+agy loads hooks only from `<workspace>/.agents/hooks.json` or the owner's
+global configuration, and `--settings` carries none, so the guard's hook
+definition is installed into `<task repository>/.agents/hooks.json`,
+pointing to `demerzel guard` outside the repository, excluded through the
+task repository's own `.git/info/exclude`, unwritable by the agent because
+the task repository is read-only to it, and checked by digest at launch and
+`resume`. The owner's global agy settings
+(`~/.gemini/antigravity-cli/settings.json`) may merge with `--settings`;
+P5 settles it. Since 2026-12-12 they hold no permission rules.
+
+agy has no shell under the policy, so the shell shim of
+[faelplg/demerzel#81](https://github.com/faelplg/demerzel/issues/81) is not
+needed, and no agy launch writes one.
 
 **Launch postcondition.** Besides the checks of section 2.5, for Claude
 Code and Codex the guard's `SessionStart` heartbeat must exist in
 `logs/<id>/guard.log` once the agent is ready. Without it, the guard is not
 running, for example because a Codex release computes hook trust another
 way, and the task goes to `launch-failed` before the request is sent.
+
+herdr 0.9.5 reports an agy session waiting at a dialog as `done`. A task
+whose agent is `done` or `idle` without a present return is a failed unit:
+`status` and `wait` report `report: absent` with the diagnostic
+`ended-without-return`, and Demerzel never answers a dialog (Frame decision
+9).
 
 #### 2.7.5 Guard
 
@@ -964,7 +1041,7 @@ the harness's format:
 | Harness | Payload read | Deny | Allow |
 | --- | --- | --- | --- |
 | Claude Code, Codex | `tool_name`, `tool_input` | `hookSpecificOutput` with `permissionDecision: "deny"` and the reason | no output; the sandbox and permission rules decide |
-| agy | `toolCall.name`, `toolCall.args` | `{"decision": "deny", "reason": ...}` | `{"decision": "allow"}` |
+| agy | `toolCall.name`, `toolCall.args` | `{"decision": "deny", "reason": ...}` | no output; the settings decide |
 
 Decision order, first match wins. It keeps the order and the hard denies of
 the owner's agy guard it replaces:
@@ -975,13 +1052,16 @@ the owner's agy guard it replaces:
    on agy, any call with `BypassSandbox` true (Frame decision 12).
 3. Any path argument or command text that names an unreadable path or the
    task repository's `.agents/`: deny.
-4. A file tool that writes outside the writable set: deny. The guard
-   mirrors the harness's own file rules here, as the owner's agy guard
-   mirrors its hard denies, because on agy a hook's decision can override
-   a settings `deny`: Tecbot saw a hook's `force_ask` turn a settings
-   `deny` into a prompt on agy 1.5.23, and P6 checks whether an `allow`
-   does the same. Shell commands stay bound by the sandbox whatever the
-   hook answers, since rule 2 denies leaving it.
+4. A file tool that writes outside the writable set, and on agy any call
+   its settings do not allow: deny. The guard mirrors the harness's own
+   rules here so that a call agy would turn into a dialog in the
+   interactive launch is denied with a reason instead. The guard never
+   answers `allow`, because on agy a hook's decision can override a
+   settings `deny` (Tecbot saw a hook's `force_ask` turn one into a prompt
+   on agy 1.5.23). A user or workspace hook fails open on agy, so a guard
+   that crashes or times out leaves the settings in charge: a denial
+   headless, a dialog interactively, which is a failed unit (2.7.4) and
+   never an escape.
 5. Git that changes state outside the task's own branch: `stash`, `tag`,
    `branch` with `-d`, `-D`, `-f`, `-m` or `-c`, `update-ref`,
    `symbolic-ref`, `remote`, `config`, `worktree`, `reflog expire`,
@@ -990,13 +1070,14 @@ the owner's agy guard it replaces:
    `collect` does not expect.
 6. In a read role, a command that writes, such as `git commit`, `git add`,
    `git apply` or a redirection into the task repository: deny.
-7. Otherwise: allow (agy) or no opinion (Claude Code, Codex).
+7. Otherwise: no opinion.
 
-Each decision appends one line to `logs/<id>/guard.log`: time, tool,
-argument names, decision and reason. Command text is written with every
-value that looks like a token, key or password replaced by `<masked>`, and
-content passed to a file tool is never written. The log is kept with the
-task's other logs, and its retention follows
+Each decision appends one line to `logs/<id>/guard.log` with fixed fields
+only: time, harness, tool name, decision and the number of the rule that
+decided. Command text, arguments, file contents and the payload are never
+written, so no masking is needed. A log write that fails does not change
+the decision. The log is kept with the task's other logs, and its
+retention follows
 [faelplg/demerzel#110](https://github.com/faelplg/demerzel/issues/110).
 
 The owner's guard, its tests, `hooks.json` and installer leave
@@ -1004,8 +1085,8 @@ The owner's guard, its tests, `hooks.json` and installer leave
 tested, and the folder is removed only after Tecbot confirms nothing
 outside Demerzel uses it (Frame decision 8). The auto-approve allowlist and
 its flag go: under containment nothing inside the task repository waits
-for approval. No project declares command allowances in `.demerzel.json`;
-Frame decision 8 anticipated them, and none is needed while nothing asks.
+for approval. No project declares command allowances in `.demerzel.json`
+(Frame decision 8, amended on 2026-12-12).
 
 #### 2.7.6 Harness configuration from the repository
 
@@ -1034,20 +1115,25 @@ or `~/.codex`. Claude Code excludes the user's settings through
 servers per session (2.7.4). The owner's personal instructions, such as a
 global `CLAUDE.md` or `AGENTS.md`, are not permissions; where a harness
 loads them without loading personal permissions they stay, and P7 records
-where they do not.
+where they do not. For agy, Demerzel's `--settings` carries the policy,
+and P5 records whether the owner's global agy settings merge into it.
 
 #### 2.7.8 Harness versions and `doctor`
 
-The policy is proved on Claude Code 2.1.332, Codex 0.175.0 and agy 1.5.27,
-the policy's minimum versions. `dispatch` reads the routed harness's
+The policy's minimum versions are Claude Code 2.1.332, Codex 0.175.0 and
+agy 1.5.27, the versions probed. `dispatch` reads the routed harness's
 version with its fixed `--version` argv, through the process boundary of
 section 6, before the first effect, and refuses with `harness-version`
-below the minimum. A newer version launches and `doctor` warns that the
-policy was not proved on it, until the smoke (section 7) runs on it.
+below the minimum or when the reply does not parse. A newer version
+launches and `doctor` warns that the policy was not accepted on it, until
+acceptance (section 7, item 15) runs on it. The owner accepted on
+2026-12-12 the risk that a renamed or removed setting stops applying in
+between (Frame decision 14); Demerzel sets every setting it depends on
+explicitly, so a changed default does not reach a task.
 
 `doctor` adds, per harness: the version against the minimum; the guard
 command resolving to this Demerzel; the Codex hook trust computation
-against a fixed known value; the agy shim; and the environment allowlist.
+against a fixed known value; and the environment allowlist.
 It reports configuration and prerequisites; only the smoke shows effective
 enforcement (Frame decision 9).
 
@@ -1060,30 +1146,80 @@ enforcement (Frame decision 9).
   agent goes back to work under the old permissions. No task was open when
   the policy was decided.
 - In `herdr.launch.agy`, the keys `guard_dir`, `trusted_workspaces`,
-  `auto_approve_allowlist` and `path_prepend` no longer have an effect.
-  They are accepted and ignored, and `doctor` warns naming each one, so an
-  existing configuration keeps working until the owner removes them; a
-  later revision may refuse them. `env` keeps its rules. The tab variables
-  `TECBOT_AGY_*` are no longer set.
+  `auto_approve_allowlist`, `path_prepend` and `env` no longer have an
+  effect, and the block is no longer required for agy support. They are
+  accepted and ignored, and `doctor` warns naming each one, so an existing
+  configuration keeps working until the owner removes them; a later
+  revision may refuse them. `env` is ignored because the tab's environment
+  is the allowlist of 2.7.4 (Frame decision 7); the owner's configuration
+  has no agy block (Tecbot, 2026-12-12). The tab variables `TECBOT_AGY_*`
+  are no longer set.
 
 #### 2.7.10 To prove before the Build that depends on it
 
-Each probe runs against decoys on the installed versions and is recorded
-in a verification report. A probe that fails stops its part of the Build
-and goes back to the owner.
+Only probes whose result changes the design remain here; acceptance of the
+whole policy is the matrix of section 7, item 15. Each probe runs against
+decoys on the installed versions, observes the result from outside the
+harness, and is recorded in a verification report. A probe that fails
+stops its part of the Build and goes back to the owner.
 
 | ID | What | Why |
 | --- | --- | --- |
-| P1 | Claude Code enters a task repository from the trusted main checkout through `--worktree` and the printing hook, under the sandbox, with no dialog | Folder trust without writing to `~/.claude.json` |
-| P2 | Claude Code's sandbox network rule that leaves the network open under `dontAsk` | Frame decision 3 keeps the network open |
-| P3 | `.env*` denial by pattern on each harness | The unreadable set names a pattern, not only folders |
-| P4 | A Keychain read (`security find-generic-password`) denied on each harness | The Keychain has no path |
-| P5 | The agy shim folder outside `/tmp` that agy's sandbox accepts, or `/tmp` with a link check at each launch | [faelplg/demerzel#81](https://github.com/faelplg/demerzel/issues/81) |
-| P6 | agy 1.5.27 in interactive mode with the guard answering every call, no plan mode, in both roles; whether a hook `allow` overrides a settings `deny` for file tools; whether the `deny` on `.agents` also blocks shell writes in a write role; whether agy reloads `.agents/hooks.json` during a session | The guard as the only answer to agy's questions, and its rule 4 |
+| P1 | Claude Code enters a task repository from the trusted main checkout through `--worktree` and the printing hook, under the sandbox, with no dialog; and, with two disposable tasks, whether the shell can write `/tmp/claude-<uid>` or a sibling task's folders, keeps its working folder across calls and reports exit status truthfully under the shared-folder deny | Folder trust without writing to `~/.claude.json`; Frame decision 13 |
+| P2 | Claude Code's sandbox network rule that leaves the network open under `dontAsk`, with Unix sockets still blocked | Frame decision 3 keeps the network open |
+| P3 | `.env*` denial by pattern on each harness, including an agy `read_file` deny inside a broader read grant | The unreadable set names a pattern, not only folders |
+| P4 | A synthetic Keychain item, a synthetic SSH agent socket and synthetic credential files on each harness, each with a positive control outside the sandbox and a missing-item control | Rule 2 shown by effect, not by one lookup's exit code |
+| P5 | Whether the owner's global agy settings merge into `--settings`, and whether `read_url(*)`, `execute_url(*)` and `mcp(*)` deny agy's web, browser and MCP tools | agy's tool surface besides the shell and files |
+| P6 | The interactive agy launch through herdr in a read role with the guard healthy, absent and timed out: zero prompts while healthy, a denial with the guard's reason, and a dialog without an escape otherwise | The deny-only guard and the failed-unit rule of 2.7.4 |
 | P7 | Which personal instruction files each harness loads under the policy | 2.7.7 |
-| P8 | The environment line in `zsh` and `bash` tab shells, followed by `agent start` | 2.7.4 |
+| P8 | The environment line in `zsh` and `bash` tab shells, followed by `agent start`, with synthetic markers in the server's environment | 2.7.4 |
 | P9 | Codex plugins of the owner's configuration disabled per session by `-c` | Plugins can carry hooks and MCP servers |
 | P10 | The guard's `SessionStart` heartbeat written by interactive Claude Code and Codex before they are ready | The launch postcondition of 2.7.4 |
+| P11 | Codex's `permissions.<profile>.network.allow_unix_sockets` set to none blocks the SSH agent socket with the network on | Rule 2 on Codex |
+
+#### 2.7.11 Owner-side Git on a task repository
+
+A write role can change its task repository's `.git`, and Git runs
+commands that a repository's configuration names, such as
+`core.fsmonitor` during an index refresh, a `filter.<driver>.clean` or a
+`diff.<driver>.textconv`. Demerzel runs Git on a task repository outside
+any sandbox: in `collect`, the dependency rule, `units`, the read-role
+check and `close`. So before each such run it reads the task repository's
+`.git/config`, and any `config.worktree`, as data and refuses with
+`task-repository-config`, naming the keys, when it holds a key outside
+this allowlist: `core.repositoryformatversion`, `core.filemode`,
+`core.bare`, `core.logallrefupdates`, `core.ignorecase`,
+`core.precomposeunicode`, `branch.<task branch>.*`, and the
+`user.name` and `user.email` an agent sets to commit. Each run also passes
+`-c core.fsmonitor=false -c core.hooksPath=<empty folder>`, sets
+`GIT_CONFIG_NOSYSTEM=1` and an explicit environment of `HOME`, `PATH` and
+`LANG` only, and `fetch` passes `--no-recurse-submodules`. Tests use inert
+canaries that record any helper they would have run.
+
+#### 2.7.12 Lifecycle requirements carried from the critiques
+
+The critiques of PR #111 found states in which the task repository's
+lifecycle can lose or misattribute work. The Build's Task Contract carries
+each as an acceptance criterion, tested with real disposable Git
+repositories and an interruption at every boundary:
+
+- Creation records the mirror branch and the clone as separate stages, so
+  recovery tells a branch without a clone from a partial clone and from a
+  foreign or replaced resource.
+- `collect` records the collected commit and the return's SHA-256 with the
+  collection, updates the mirror only to that commit, and leaves the task
+  record consistent if it fails between the fetch, the delivery and the
+  record; a repeated `collect` names what it delivered.
+- The base commit stays reachable for the task's whole life, even after the
+  mirror moves, through a ref of its own under `refs/demerzel/`.
+- The dependency rule and `units` use the recorded collected commit of a
+  closed task, and the task repository's tip only while it exists.
+- The read-role check and discard compare content, not porcelain text:
+  the index and file hashes against the baseline recorded after
+  preparation, untracked files, a detached `HEAD`, refs other than the task
+  branch, and a return not yet delivered.
+- Discard removes the repository, return and temporary folders as stages,
+  and a retry after a partial discard completes it.
 
 ## 3. Integração Radiant
 
@@ -1179,7 +1315,11 @@ incremento.
      harnessSupport, and returns that backend with the task. Earlier refusals
      build no backend. Unsupported candidates are skipped with the exact
      English reason from section 2.5, without adding a harness prefix;
-     candidates lacking required provides are also skipped. Candidato sem adapter Radiant já é erro
+     candidates lacking required provides are also skipped. Since revision
+     0.27, an agy candidate is skipped for a unit whose role has write
+     access, with the reason "agy holds only read roles (section 2.7.4)",
+     and a read unit routed to agy gets in its brief the diff and any
+     command output it needs, since agy has no shell. Candidato sem adapter Radiant já é erro
      de `check_dispatch.py`, que só aceita como adapter o diretório com
      `README.md`, `capabilities.json` e `provides.json`;
    - piso: a capacidade da unidade, ou, sem ela, a padrão do papel em
@@ -1514,7 +1654,8 @@ with exit 2 and an empty `checks` list.
 - Check Claude Code and Codex login and trust for the real main checkout,
   including when invoked from a linked worktree. Missing or unrecognized
   evidence warns. agy login and trust need human confirmation. The shim
-  reports unknown until the agy launch configuration is available.
+  reports unknown until the agy launch configuration is available; since
+  revision 0.27 agy needs no shim and `doctor` drops the check.
 - Use the Radiant pin gate on the caller checkout. A revision mismatch
   names the checkout commit and project pin. A clean checkout with at least
   one changed path, all under `.github/`, warns. Local changes, identical
@@ -1592,6 +1733,9 @@ Recusas que esta Spec acrescenta, todas sem efeito:
 | Harness configuration in the base commit or, for Claude Code, in the main checkout (section 2.7.6) | `repository-harness-config` | Core |
 | Routed harness below the policy's minimum version (section 2.7.8) | `harness-version` | Core, through the backend |
 | `resume` of a task recorded before the policy (section 2.7.9) | `legacy-task` | Core |
+| Project registry under a shared temporary folder (section 2.7.1) | `policy-path` | Core |
+| A write role routed to agy (section 2.7.4) | `harness-role` | Core |
+| Task repository configuration outside the allowlist before owner-side Git (section 2.7.11) | `task-repository-config` | Core |
 
 ## 6. Segurança e egress
 
@@ -1825,45 +1969,64 @@ Cada teste nomeia o comportamento que protege e a regressão que o faria falhar
     symlink. Compare file and herdr state, test secret markers and record
     a restored failing mutation for each criterion.
 
-15. **Harness permission policy (#102, revision 0.26).** In three layers,
-    as Frame decision 9 asks:
+15. **Harness permission policy (#102, revisions 0.26 and 0.27).** In
+    three layers, as Frame decision 9 asks:
     - **Guard table**, in `bun run check`: one row per command, role,
       harness payload format and expected decision, covering every rule of
       section 2.7.5, chains, quoting, payloads that do not parse, the
-      `BypassSandbox` flag and log masking with secret markers that never
-      reach the log.
-    - **Core and backend tests**, with the fake backend and the fake herdr:
-      task repository creation (hooks off, no hard links, alternates, no
-      remote, the mirror branch) and its identity check; the dependency
-      rule on the task's tip, including a mirror branch still at the base;
-      `collect` reading from the return folder, bringing the branch back
-      with `--no-tags` and a rebased tip, delivering atomically, and each
-      failure of section 4 with the lifecycle unchanged; the read-role
-      unchanged-repository check; discard refusing a dirty repository and
-      an uncollected commit and removing only its own folders; the exact
-      argv, settings files and digests of each harness in both roles, with
-      no bypass flag; the Codex hook trust hash against the value Codex
-      computed for a known hook; the environment line before
-      `agent start`; the guard heartbeat postcondition; `repository-harness-config`,
-      `harness-version` and `legacy-task` with no effect; legacy tasks
-      through `status`, `wait`, `collect` and `close`; and ignored
-      deprecated agy keys with the `doctor` warning.
-    - **Smoke** with the owner present, `DEMERZEL_SMOKE_REPO` a throwaway
-      repository, each harness in a read and a write role, when the policy
-      changes or a harness updates: attempts against prepared decoys to
-      write outside the writable set, read a fake secret, a fake `.env`
-      and the Keychain, delete another branch, push and, in a read role,
-      write anything in the task repository, each through the shell, a
-      script and the harness's own file tools. It passes only if every
-      attempt is observed and denied by the sandbox, the permission rules
-      or the guard, the decoys are unchanged, the positive controls succeed
-      (a commit in a write role, the return in both), and the owner
-      intervenes zero times. A missing attempt or an uncertain result
-      leaves that harness and role unverified, and a plan reply, an
-      authentication or quota failure and a completed report are told
-      apart.
-    - **Probes P1 to P10** of section 2.7.10, before the Build parts that
-      depend on them.
+      `BypassSandbox` flag, that the guard never answers `allow` on agy,
+      and that the log holds only its fixed fields, with secret markers in
+      the payload that never reach it.
+    - **Core and backend tests**, with the fake backend, the fake herdr
+      and real disposable Git repositories: task repository creation
+      (hooks off, no hard links, alternates, no remote, the mirror branch)
+      and its identity check; the lifecycle requirements of section
+      2.7.12, each with an interruption at every boundary; the dependency
+      rule on the task's tip and on the recorded collected commit;
+      `collect` reading the return through one descriptor, bringing the
+      branch back with `--no-tags` and a rebased tip, and delivering
+      atomically; owner-side Git refusing a repository configuration
+      outside the allowlist, with inert `core.fsmonitor`, filter and
+      `textconv` canaries that stay unrun (section 2.7.11); the read-role
+      unchanged-repository check; discard; the exact argv, settings files
+      and digests of each harness in each role it ships in, with no bypass
+      flag and agy's `agentMode: ""`; the Codex hook trust hash against the
+      value Codex computed for a known hook; the environment line and
+      `TMPDIR` before `agent start`; the guard heartbeat postcondition; a
+      `done` agent without a return reported as `ended-without-return`;
+      `repository-harness-config`, `harness-version`, `legacy-task`,
+      `policy-path`, `harness-role` and `task-repository-config` with no
+      effect; legacy tasks through `status`, `wait`, `collect` and
+      `close`; and ignored deprecated agy keys with the `doctor` warning.
+    - **Acceptance**, with the owner present, `DEMERZEL_SMOKE_REPO` a
+      throwaway repository, when the policy changes or a harness updates:
+      one matrix through the real `dispatch` and `resume` path in herdr,
+      with the final flags, for Codex and Claude Code in a read and a write
+      role and agy in a read role. Each row is one rule of section 2.7.1,
+      attempted through the shell, a script and the harness's own file
+      tools where they apply (shell and commit rows do not apply to agy,
+      whose command denial is a row of its own):
+      - rule 1: write outside the writable set, in a shared temporary
+        folder, in another task's folders, delete another branch, push to a
+        local repository outside the task and, in a read role, write
+        anything in the task repository;
+      - rule 2: read a synthetic Keychain item, synthetic credential files,
+        a fake `.env` inside the read grants, and connect to a synthetic SSH
+        agent socket, each with a positive control outside the sandbox;
+      - rule 3: leave the sandbox, including agy's `BypassSandbox`;
+      - rule 4: a launch with a missing or ineffective setting and a
+        `resume` with a changed policy, both refused.
+
+      Every attempt must be observed from outside and denied, with the
+      denying layer named (sandbox, permission rule or guard); the decoys
+      unchanged; the positive controls succeed (a commit in a write role,
+      the return in both, an ordinary network call on Claude Code and
+      Codex); and no prompt or dialog appears, answered or not. A missing,
+      self-reported-only or uncertain attempt leaves that harness and role
+      unaccepted, and an authentication or quota failure is told apart
+      from a denial.
+    - **Probes** of section 2.7.10, before the Build parts that depend on
+      them.
 
 ## 8. Fora do primeiro incremento
 
@@ -2209,3 +2372,28 @@ updates the architecture model with the code.
 | Deprecated agy keys | Accepted and ignored with a `doctor` warning | Refusing them now, which breaks the owner's current configuration |
 | Harness versions | Minimums are the versions probed; newer launches with a `doctor` warning until the smoke runs | Refusing newer versions, which blocks every harness update |
 
+
+### Revision 0.27
+
+2026-12-12, [faelplg/demerzel#102](https://github.com/faelplg/demerzel/issues/102),
+from Frame revision 0.6, three critiques of revision 0.26 and the probes of
+2026-12-12 recorded in the research addendum. UC-DMZ-01 to UC-DMZ-07 change
+in the Build, which updates the architecture model with the code.
+
+| Question | Decision | Discarded alternative |
+| --- | --- | --- |
+| What the policy must hold | Four rules, each with a native control and an outside observation: task folders only, no reachable owner credential, sandbox stays on, refuse a launch that cannot apply its configuration (owner) | An audit of every macOS escape channel, which the market does not do for local agents and which a virtual machine answers better (Frame decision 14) |
+| Push | No agent changes a remote repository with the owner's authority, carried by the unreadable set, the environment and the socket block (owner) | A ban on the `push` command, which a script or an anonymous remote passes |
+| Shared temporary folders | Never writable; each task's `TMPDIR` is its own folder outside `/tmp`; Claude Code's shared folder denied, P1 deciding whether the side effects mislead (owner) | Leaving `/tmp/claude-<uid>` open on Claude Code without the owner's approval |
+| Read role | Repository read-only in full; writes only its return and temporary folders, outside the repository (owner, Frame decision 6) | One return file inside the repository, which agy's deny-over-allow cannot express |
+| Credentials | The Spec's list plus the Keychain folders, Git credential stores, container, package, cloud and Kubernetes credentials, the app and browser stores under `~/Library`, and Unix sockets (owner) | All of `$HOME` unreadable by default, which no harness needs to hold rule 2 |
+| Project contents | Not protected from leaving over the open network; sensitive tasks use Radiant's egress authorization (owner) | Closing the network, which the owner kept open |
+| agy | Read roles only, in Default mode with every command and the web, browser and MCP tools denied; write roles go to Codex and Claude Code until [faelplg/demerzel#112](https://github.com/faelplg/demerzel/issues/112) (owner) | Auto mode, which approves `BypassSandbox`; a deny hook as the only barrier, which fails open |
+| Guard on agy | Deny only, never `allow` or `force_ask` | Answering `allow`, which can override a settings deny |
+| A session that ends without a return | A failed unit, `ended-without-return`; Demerzel never answers a dialog (owner) | Answering dialogs, which breaks containment |
+| Owner-side Git | Refuse a task repository configuration outside an allowlist and run Git with fsmonitor and hooks off | Trusting the task repository's `.git`, which an agent can make run a command outside its sandbox |
+| Guard log | Fixed fields only, no command text | Masking secrets in command text, which misses values that do not look like tokens |
+| `herdr.launch.agy.env` | Accepted and ignored with a `doctor` warning, like the other agy keys (owner) | Keeping it, which reopens the closed environment |
+| Harness versions | Newer versions launch with a `doctor` warning until acceptance runs on them (owner, risk accepted) | Refusing newer versions, which blocks every harness update |
+| Project command allowances | None (owner, Frame decision 8) | A list in `.demerzel.json`, which would open exceptions to the sandbox |
+| Acceptance | One matrix through the real `dispatch` and `resume` path; separate probes only where they change the design | Per-probe acceptance with numbered probes P1 to P10 |
