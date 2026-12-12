@@ -6,7 +6,7 @@ const executable = "/fake/herdr";
 const alive = ` 42 ${executable} --session ${session} server\n`;
 const neighbors = ` 43 /fake/herdr --session lab server\n 44 /fake/herdr --session ${session}-other server\n 45 /fake/herdr --session ${session} agent wait unit\n 46 /bin/echo ${executable} --session ${session} server\n`;
 
-function fake(stopCode: number, livesAfterStops: number) {
+function fake(stopCode: number, livesAfterStops: number, path = executable) {
   let stops = 0;
   const calls: string[][] = [];
   return {
@@ -15,11 +15,11 @@ function fake(stopCode: number, livesAfterStops: number) {
       pause: async () => {},
       run: (argv: string[]) => {
         calls.push(argv);
-        if (argv[0] === executable) {
+        if (argv[0] === path) {
           stops++;
           return { code: stopCode, stdout: stopCode === 0 ? "stopped" : "", stderr: stopCode === 0 ? "" : "stop failed" };
         }
-        return { code: 0, stdout: neighbors + (stops <= livesAfterStops ? alive : ""), stderr: "" };
+        return { code: 0, stdout: (neighbors + (stops <= livesAfterStops ? alive : "")).replaceAll(executable, path), stderr: "" };
       },
     },
   };
@@ -61,6 +61,18 @@ test("recognizes the daemon's resolved executable path; fails if matching requir
   expect(result.survivingSession).toBe(session);
   expect(result.pids).toEqual([42]);
 });
+
+for (const survives of [true, false]) {
+  test(`executable path with spaces ${survives ? "reports a survivor" : "reports a stopped server"}; fails if ps splits the executable or matches neighbors`, async () => {
+    const path = "/Users/Some Name/bin/herdr";
+    const f = fake(0, survives ? Infinity : 0, path);
+    const result = await stopIsolatedServer(path, session, {}, f.io);
+    expect(result.stopped).toBe(!survives);
+    expect(result.survivingSession).toBe(survives ? session : null);
+    expect(result.pids).toEqual(survives ? [42] : []);
+    expect(f.calls.filter((argv) => argv[0] === path)).toEqual(Array(survives ? 2 : 1).fill([path, "--session", session, "server", "stop"]));
+  });
+}
 
 test("retries a stop that leaves the daemon alive; fails if retry or final verification is omitted", async () => {
   const f = fake(1, 1);

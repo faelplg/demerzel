@@ -16,6 +16,7 @@ export async function stopIsolatedServer(
   },
 ) {
   if (!/^dz-(?:smoke|test)-[a-f0-9]+$/.test(session)) throw new Error("Expected an isolated test session");
+  const serverCommand = new RegExp(`^\\s*(\\d+)\\s+(.+?)\\s+--session\\s+${session}\\s+server(?:\\s+--.*)?\\s*$`);
   const attempts: CommandResult[] = [];
   let pids: number[] = [];
   let inspectionError: string | null = null;
@@ -35,13 +36,14 @@ export async function stopIsolatedServer(
       }
       inspectionError = null;
       pids = ps.stdout.split("\n").flatMap((line) => {
-        const match = /^\s*(\d+)\s+(.+)$/.exec(line);
+        const match = serverCommand.exec(line);
         if (!match) return [];
-        const args = match[2]!.trim().split(/\s+/);
+        const executable = match[2]!.trim();
         // Match the actual server argv, never a shell/agent mentioning it,
         // a different session with the same prefix, or the owner's server.
-        const executable = args[0] === herdr || args[0]?.split("/").at(-1) === "herdr";
-        return executable && args[1] === "--session" && args[2] === session && args[3] === "server" && (args[4] === undefined || args[4]!.startsWith("--"))
+        // Preserve executable spaces without adopting a wrapper followed by
+        // another absolute path as a single executable.
+        return (executable === herdr || (!/\s+\//.test(executable) && executable.split("/").at(-1) === "herdr"))
           ? [Number(match[1])] : [];
       });
       if (pids.length === 0) return { session, stopped: true, survivingSession: null, pids, attempts, inspectionError };
