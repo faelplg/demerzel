@@ -22,7 +22,7 @@ import { parseHerdrConfig } from "../../src/herdr/config.ts";
 // its own commit when missing, and each harness is asked to read that file. Every run starts its own herdr server, with a
 // minimal environment and a short XDG_CONFIG_HOME, keeps the Demerzel state in
 // a temporary folder, and writes a JSON report.
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { dispatch, status, close, type Backend } from "../../src/core/index.ts";
@@ -121,6 +121,7 @@ const configHome = mkdtempSync("/tmp/dz-");
 let configRemovable = true;
 try {
   const stateHome = mkdtempSync(join(tmpdir(), "dz-smoke-state-"));
+  let stateRemovable = false;
   try {
     const out = resolve(process.env["DEMERZEL_SMOKE_OUT"] ?? join(repo, ".radiant", "smoke", `${run}-${session}`, "smoke-report.json"));
     mkdirSync(dirname(out), { recursive: true });
@@ -337,15 +338,19 @@ try {
       if (!serverStop.stopped) process.exitCode = 1;
       save();
       say(`Server cleanup: ${JSON.stringify(serverStop)}`);
-      const worktrees = git(repo, ["worktree", "list", "--porcelain"], process.env).stdout.split("\n").filter((l) => l.startsWith("worktree ")).map((l) => l.slice(9));
+      const worktreeList = git(repo, ["worktree", "list", "--porcelain"], process.env);
+      const worktrees = worktreeList.stdout.split("\n").filter((l) => l.startsWith("worktree ")).map((l) => l.slice(9));
+      const statePaths = [stateHome, realpathSync(stateHome)];
+      stateRemovable = worktreeList.code === 0 && !worktrees.some((w) => statePaths.some((root) => w === root || w.startsWith(`${root}/`)));
       const branches = git(repo, ["for-each-ref", "--format=%(refname:short)", "refs/heads/smoke/"], process.env).stdout.split("\n").filter(Boolean);
-      report["leftovers"] = { worktrees: worktrees.filter((w) => w !== repo), branches, registry: null, config: configRemovable ? null : configHome };
+      report["leftovers"] = { worktrees: worktrees.filter((w) => w !== repo), branches, registry: stateRemovable ? null : stateHome, config: configRemovable ? null : configHome };
       save();
+      if (!stateRemovable) say(`Preserving temporary state at ${stateHome}: ${worktreeList.code === 0 ? "worktrees remain" : "worktree listing failed"}.`);
       say(`Relatório em ${out}`);
     }
 
   } finally {
-    rmSync(stateHome, { recursive: true, force: true });
+    if (stateRemovable) rmSync(stateHome, { recursive: true, force: true });
   }
 } finally {
   if (configRemovable) rmSync(configHome, { recursive: true, force: true });

@@ -251,8 +251,11 @@ the project's pin. Optional variables:
   `<throwaway-repository>/.radiant/smoke/<run>-<session>/smoke-report.json`.
 
 The smoke keeps `smoke-report.json` and its sibling `smoke.log`, then removes
-its temporary state. Both the smoke and scenario verify the isolated server's
-process is gone after stopping it, retry once, and exit nonzero if shutdown
+its temporary state only if no listed worktree lives inside it. Otherwise it
+preserves the state, records its path in `leftovers.registry`, and prints that
+path. A failed worktree listing also preserves the state. Both the smoke and
+scenario verify the isolated server's process is gone after stopping it, retry
+once, and exit nonzero if shutdown
 cannot be confirmed. The smoke's `serverStop` report records stop exit codes,
 stdout/stderr, surviving session name and PIDs, or an inspection error. The
 scenario prints the same result in its final JSON. Configuration is removed
