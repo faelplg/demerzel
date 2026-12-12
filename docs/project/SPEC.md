@@ -524,10 +524,16 @@ labels fails safe as `backend-unavailable`. The scenario records its version. O 
 `src/herdr/agy/index.ts` exports only `writeAgySettings`, `installGuard`
 and `checkGuard` for launch and probe Q4. The Python guard is never ported.
 
-- `policy.ts` is the single typed source of agy settings: `agentMode: auto`,
-  `allowNonWorkspaceAccess: true`, the captured permissions (read-only Git,
-  reads and project checks allowed; push, commit, reset, checkout, rebase
-  and rm ask; sudo, rm -rf, .env and `<HOME>/.ssh` writes denied). No
+- `policy.ts` is the single typed source of agy settings: `agentMode: ""`
+  (Default mode), `toolPermission: proceed-in-sandbox`,
+  `allowNonWorkspaceAccess: true`, the captured permissions without any
+  `command(...)` allow (push, commit, reset, checkout, rebase and rm ask;
+  sudo, rm -rf, .env and `<HOME>/.ssh` writes denied). Since
+  [faelplg/demerzel#113](https://github.com/faelplg/demerzel/issues/113):
+  Auto mode approves `BypassSandbox` with no human and a `command(...)`
+  allow also lets that command run outside the sandbox, so commands run
+  only inside agy's terminal sandbox and leaving it asks, which a headless
+  session denies. No
   settings key starts with `tecbot`, case-insensitive. It owns the guard
   file names `.agents`, `hooks.json`, `tecbot-guard.json`, flag content
   `{ "autoApproveAllowlist": <boolean> }`, and five override variables above.
