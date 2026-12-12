@@ -22,70 +22,76 @@ export type Sandbox = {
 };
 
 export function sandbox(): Sandbox {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "dz-core-")));
-  const home = join(root, "home");
-  const stateHome = join(root, "state");
-  const configHome = join(root, "config");
-  const templates = join(root, "git-templates");
-  for (const dir of [home, stateHome, configHome, templates]) mkdirSync(dir, { recursive: true });
-  const globalConfig = join(root, "gitconfig");
-  writeFileSync(globalConfig, "");
-  const env: Env = {
-    PATH: process.env["PATH"],
-    HOME: home,
-    XDG_STATE_HOME: stateHome,
-    XDG_CONFIG_HOME: configHome,
-    GIT_CONFIG_GLOBAL: globalConfig,
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_TEMPLATE_DIR: templates,
-    GIT_TERMINAL_PROMPT: "0",
-    GIT_AUTHOR_NAME: "Demerzel Test",
-    GIT_AUTHOR_EMAIL: "test@demerzel.invalid",
-    GIT_COMMITTER_NAME: "Demerzel Test",
-    GIT_COMMITTER_EMAIL: "test@demerzel.invalid",
-    TZ: "UTC",
-  };
-  const repo = join(root, "project");
-  mkdirSync(repo);
-  const run = (args: string[]) => {
-    const r = git(repo, args, env);
-    if (r.code !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
-    return r.stdout;
-  };
-  run(["init", "-q", "-b", "main"]);
-  run(["config", "commit.gpgsign", "false"]);
-  const commit = (file: string, content: string, message: string): string => {
-    const path = join(repo, file);
-    mkdirSync(join(path, ".."), { recursive: true });
-    writeFileSync(path, content);
-    run(["add", file]);
-    run(["commit", "-q", "-m", message]);
-    return run(["rev-parse", "HEAD"]);
-  };
-  commit("README.md", "projeto de teste\n", "init");
-  commit("docs/contract.md", "contrato de teste\n", "add contract");
+  const rawRoot = mkdtempSync(join(tmpdir(), "dz-core-"));
+  try {
+    const root = realpathSync(rawRoot);
+    const home = join(root, "home");
+    const stateHome = join(root, "state");
+    const configHome = join(root, "config");
+    const templates = join(root, "git-templates");
+    for (const dir of [home, stateHome, configHome, templates]) mkdirSync(dir, { recursive: true });
+    const globalConfig = join(root, "gitconfig");
+    writeFileSync(globalConfig, "");
+    const env: Env = {
+      PATH: process.env["PATH"],
+      HOME: home,
+      XDG_STATE_HOME: stateHome,
+      XDG_CONFIG_HOME: configHome,
+      GIT_CONFIG_GLOBAL: globalConfig,
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_TEMPLATE_DIR: templates,
+      GIT_TERMINAL_PROMPT: "0",
+      GIT_AUTHOR_NAME: "Demerzel Test",
+      GIT_AUTHOR_EMAIL: "test@demerzel.invalid",
+      GIT_COMMITTER_NAME: "Demerzel Test",
+      GIT_COMMITTER_EMAIL: "test@demerzel.invalid",
+      TZ: "UTC",
+    };
+    const repo = join(root, "project");
+    mkdirSync(repo);
+    const run = (args: string[]) => {
+      const r = git(repo, args, env);
+      if (r.code !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
+      return r.stdout;
+    };
+    run(["init", "-q", "-b", "main"]);
+    run(["config", "commit.gpgsign", "false"]);
+    const commit = (file: string, content: string, message: string): string => {
+      const path = join(repo, file);
+      mkdirSync(join(path, ".."), { recursive: true });
+      writeFileSync(path, content);
+      run(["add", file]);
+      run(["commit", "-q", "-m", message]);
+      return run(["rev-parse", "HEAD"]);
+    };
+    commit("README.md", "projeto de teste\n", "init");
+    commit("docs/contract.md", "contrato de teste\n", "add contract");
 
-  const tasksDir = () => {
-    const projects = join(stateHome, "demerzel", "projects");
-    if (!existsSync(projects)) return null;
-    const [key] = readdirSync(projects);
-    return key === undefined ? null : join(projects, key, "tasks");
-  };
-  return {
-    root,
-    repo,
-    env,
-    stateHome,
-    configHome,
-    cleanup: () => rmSync(root, { recursive: true, force: true }),
-    commit,
-    tasksSnapshot: () => {
-      const dir = tasksDir();
-      if (dir === null || !existsSync(dir)) return {};
-      return Object.fromEntries(readdirSync(dir).map((name) => [name, readFileSync(join(dir, name), "utf8")]));
-    },
-    gitState: () => [run(["for-each-ref", "--format=%(refname) %(objectname)"]), run(["worktree", "list", "--porcelain"])].join("\n--\n"),
-  };
+    const tasksDir = () => {
+      const projects = join(stateHome, "demerzel", "projects");
+      if (!existsSync(projects)) return null;
+      const [key] = readdirSync(projects);
+      return key === undefined ? null : join(projects, key, "tasks");
+    };
+    return {
+      root,
+      repo,
+      env,
+      stateHome,
+      configHome,
+      cleanup: () => rmSync(root, { recursive: true, force: true }),
+      commit,
+      tasksSnapshot: () => {
+        const dir = tasksDir();
+        if (dir === null || !existsSync(dir)) return {};
+        return Object.fromEntries(readdirSync(dir).map((name) => [name, readFileSync(join(dir, name), "utf8")]));
+      },
+      gitState: () => [run(["for-each-ref", "--format=%(refname) %(objectname)"]), run(["worktree", "list", "--porcelain"])].join("\n--\n"),
+    };
+  } catch (error) {
+    rmSync(rawRoot, { recursive: true, force: true });
+    throw error;
+  }
 }
 
 export function task(overrides: Record<string, unknown> = {}): Record<string, unknown> {

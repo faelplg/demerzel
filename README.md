@@ -247,6 +247,16 @@ the project's pin. Optional variables:
 - `DEMERZEL_SMOKE_ROLE`: task role, default `radiant-dev`; use `radiant-grill` for a read role.
 - `DEMERZEL_SMOKE_CONFIG`: a JSON file whose `herdr` block carries `launch.agy`, required for an agy run.
 - `DEMERZEL_SMOKE_WAIT_MS`: wait timeout in milliseconds, default `900000`.
+- `DEMERZEL_SMOKE_OUT`: report path, default
+  `<throwaway-repository>/.radiant/smoke/<run>-<session>/smoke-report.json`.
+
+The smoke keeps `smoke-report.json` and its sibling `smoke.log`, then removes
+its temporary state. Both the smoke and scenario verify the isolated server's
+process is gone after stopping it, retry once, and exit nonzero if shutdown
+cannot be confirmed. The smoke's `serverStop` report records stop exit codes,
+stdout/stderr, surviving session name and PIDs, or an inspection error. The
+scenario prints the same result in its final JSON. Configuration is removed
+after confirmed shutdown; otherwise its reported path is kept for recovery.
 
 For the agy-only smoke in TC-0006 section 11:
 
