@@ -2,10 +2,16 @@
 
 **Contract ID:** `TC-0008`\
 **Template version:** `0.4`\
-**Contract revision:** 1, 2026-12-12. Template 0.4 is the current
-`templates/task-contract.md` at the pin. Written before any critique; the
-independent critique of the contract is the orchestrator's, before
-activation\
+**Contract revision:** 2, 2026-12-12. Template 0.4 is the current
+`templates/task-contract.md` at the pin. Revision 1 received the
+cross-vendor critique of `agy` in `gemini-4-neon-high`, role
+`radiant-grill`: verdict CHANGES REQUESTED, with two blockers, six majors
+and three minors. The contract author checked each against the code and
+accepted all eleven; revision 2 applies them before any Build. B1 removes
+`--mode plan` outright in unit 1, as the owner decided, since `resume`
+never relaunches an agent; Q4 is withdrawn. B2 is accepted with a
+different fix for the test registries, put to the owner as Q10
+([critique](../verification/2026-12-12-tc-0008-grill.md))\
 **Project:** `demerzel`\
 **Iteration:** Plan 0.24, increment 18, "Harness permission policy, first
 phase", for
@@ -109,8 +115,11 @@ The agent may assume as input:
     `check_for_update_on_startup=false`, the model and the effort;
     lines 382-402 launch Claude Code with only the `WorktreeCreate` hook
     settings (`hookSettings`, line 68).
-  - `src/core/commands/resume.ts:53` resumes with the recorded
-    `preparation`, so a legacy agy record keeps its recorded `mode`.
+  - `src/core/commands/resume.ts:48-85` never relaunches an agent: it
+    calls `verifyLaunch` (which checks digests and never reads `mode`) and
+    `send` to the agent already running. `modelArgs` runs only inside
+    `launch` (`src/herdr/backend.ts:373` and `392`), so removing
+    `--mode plan` cannot change a task already launched.
   - `src/core/commands/common.ts:203-221`: the return is
     `<worktree>/<returnPath>`, present when its real path stays inside the
     worktree; `src/core/commands/collect.ts:28-37` reads it by path with
@@ -125,11 +134,26 @@ The agent may assume as input:
     return folder.
   - `src/radiant/route.ts:32-63`: routing skips unsupported candidates but
     does not look at role access.
-  - `test/herdr/agy.test.ts:53-62` (AC-agy-4) asserts `--mode plan` for read
-    roles, and `test/herdr/agy-preparation.test.ts:52-98` asserts the
+  - `test/herdr/agy.test.ts:53-64` (AC-agy-4) asserts `--mode plan` for read
+    roles, and `test/herdr/agy-preparation.test.ts:52-99` asserts the
     pre-0.27 settings; both encode behavior this contract replaces.
-    `test/herdr/agy-preparation.test.ts:373-379` confines policy literals
+    `test/herdr/agy-preparation.test.ts:373-383` confines policy literals
     to `src/herdr/agy/policy.ts`.
+  - Other tests that encode pre-policy behavior: `test/herdr/scenario.ts:81`
+    and `165-178` (an agy write role with `herdr.launch.agy.env`, the
+    `TECBOT_AGY_*` variables and `tecbot-guard.json`), units 1 and 5;
+    `test/cli.test.ts:157-191`, a default Codex task whose report is
+    written into the worktree (line 169) and collected without a
+    `.radiant/` ignore, unit 7; `test/herdr/smoke.ts:294-306`, which plants
+    `.claude/settings.local.json` in the main checkout and calls
+    `record(id)`, which unit 6's refusal leaves without a record.
+  - Every test sandbox, the herdr scenario and the smoke put
+    `XDG_STATE_HOME` under `os.tmpdir()` (`test/core/helpers/sandbox.ts:25-38`,
+    `test/herdr/smoke.ts:123`), that is `/var/folders/...` on macOS and
+    `/tmp` on Linux, which R2.3's `policy-path` refuses.
+  - `src/cli/text.ts:41-55` renders `status`, `collect` and `close`, with
+    `discard refused by Git:` at line 52; `src/cli/doctor.ts:181` holds the
+    `agy-shim` check, which Spec 4 (`doctor`) drops since revision 0.27.
 - Issue state on 2026-12-12: #107 is closed, landed in PR #116 (`30a2354`,
   the base of this contract); #81 is closed as not planned; #100 is open
   and absorbed by this increment (Plan 18); #110 (state retention), #112
@@ -179,11 +203,10 @@ contract:
 
 ```text
 src/core/                   (units 1 to 9, as each entry names; the core stays free of src/radiant/ imports)
-src/herdr/                  (units 1, 5, 6, 7, 8, 9)
+src/herdr/                  (units 1, 2, 5, 6, 7, 8, 9)
 src/radiant/route.ts        (unit 5)
 src/radiant/dispatch.ts     (unit 5, the harness-role routing only)
-src/radiant/doctor.ts       (unit 9)
-src/cli/                    (units 3 and 9: the hidden guard command, doctor)
+src/cli/                    (units 3 and 9: the hidden guard command, doctor; units 1, 4 and 5: src/cli/text.ts rendering only)
 src/cli.ts                  (unit 3, routing the hidden command only)
 test/                       (each unit's tests; test/herdr/smoke.ts and a new acceptance script by units 1 and 10)
 package.json                (only scripts, to run new tests or the acceptance script)
@@ -275,8 +298,8 @@ not change.
 
 | Unit | Title | Spec | Probes it needs | `src` | `test` | Entry condition |
 | --- | --- | --- | --- | --- | --- | --- |
-| TC-0008.1 | Probes, return folder, agy read-only profile | 2.7.10, 2.7.3, 2.7.4 agy settings and argv, 2.2 | P3 and P4 agy rows, P5 | ~250 | ~350 | owner approval; Q1 to Q4 answered; installed harnesses at or above Spec 2.7.8's minimums; for the code, every probe recorded and the probes it needs passed |
-| TC-0008.2 | Policy sets and `policy-path` | 2.7.1, 2.3 | none | ~150 | ~200 | unit 1 merged |
+| TC-0008.1 | Probes, return folder, agy read-only profile | 2.7.10, 2.7.3, 2.7.4 agy settings and argv, 2.2 | P3 and P4 agy rows, P5 | ~250 | ~350 | owner approval; Q1 to Q3, Q7, Q8 and Q9 answered; installed harnesses at or above Spec 2.7.8's minimums; the orchestrator's probe record committed with every probe's result and P3 and P4 agy rows and P5 passed, before the `radiant-dev` Build is dispatched |
+| TC-0008.2 | Policy sets and `policy-path` | 2.7.1, 2.3 | none | ~150 | ~250 | unit 1 merged; Q10 answered |
 | TC-0008.3 | Demerzel's guard and its table | 2.7.5, 4 (`guard`) | P3 (rule 3's patterns) | ~250 | ~350 | unit 2 merged |
 | TC-0008.4 | Owner-side Git, read-role check, folder discard | 2.7.11, 2.7.3 (last bullet), 2.6 step 7, 4 (`collect`, `close`) | none | ~200 | ~350 | unit 3 merged; Q5 and Q6 answered |
 | TC-0008.5 | agy on Demerzel's guard, `harness-role`, `ended-without-return` | 2.7.4 agy hooks and postcondition, 2.7.9 agy keys, 3 | P6 | ~200 | ~300 | unit 4 merged |
@@ -299,10 +322,10 @@ units:
     capability: deep
     capability_reason: "Tier 3: sets agy's read-only profile and the return folder, where a missing deny or an omitted key is a silent escape."
     requires: []
-    objective: Record probes P1-P11 before any policy code, move the return file of agy tasks to a return folder outside the worktree with collect delivering it, and launch agy with the Spec 0.27 read-only profile without --mode plan.
-    writes: [src/core/, src/herdr/, test/core/, test/herdr/, test/radiant/, test/cli.test.ts, README.md, docs/architecture/model.c4, docs/architecture/README.md, docs/architecture/generated/text-alternatives.md, docs/project/verification/]
+    objective: With the orchestrator's probe record already committed, move the return file of agy tasks to a return folder outside the worktree with collect delivering it, and launch agy with the Spec 0.27 read-only profile without --mode plan.
+    writes: [src/core/, src/herdr/, src/cli/text.ts, test/core/, test/herdr/, test/radiant/, test/cli.test.ts, README.md, docs/architecture/model.c4, docs/architecture/README.md, docs/architecture/generated/text-alternatives.md, docs/project/verification/]
     depends_on: []
-    done_when: "Every probe is recorded before the first code commit with P3 and P4 agy rows and P5 passed, bun run check and the herdr scenario pass, AC-1.1 to AC-1.10 are in the traceability table, and the agy read-role smoke shows zero prompts and a delivered return."
+    done_when: "The probe record precedes the first code commit with P3 and P4 agy rows and P5 passed, bun run check and the herdr scenario pass, AC-1.1 to AC-1.10 are in the traceability table, and the agy read-role smoke shows zero prompts and a delivered return."
 ```
 
 Planned entries for the later units, each moved into the block above at
@@ -316,9 +339,9 @@ units:
     capability_reason: "Tier 3: the writable and unreadable sets are what every harness profile and the guard enforce."
     requires: []
     objective: Compute and record each policy task's writable, unreadable and network sets before the first effect, write logs/<id>/policy.json, and refuse policy-path.
-    writes: [src/core/, test/core/, test/radiant/source-contract.test.ts, docs/architecture/model.c4, docs/architecture/README.md, docs/architecture/generated/text-alternatives.md, docs/project/verification/]
+    writes: [src/core/, src/herdr/, test/core/, test/herdr/, test/cli.test.ts, test/radiant/, docs/architecture/model.c4, docs/architecture/README.md, docs/architecture/generated/text-alternatives.md, docs/project/verification/]
     depends_on: []
-    done_when: "bun run check passes and AC-2.1 to AC-2.4 are in the traceability table."
+    done_when: "bun run check and the herdr scenario pass, and AC-2.1 to AC-2.5 are in the traceability table."
   - id: TC-0008.3
     role: radiant-dev
     capability: deep
@@ -334,7 +357,7 @@ units:
     capability_reason: "Tier 3: Git run outside any sandbox on a folder an agent wrote can execute a command the agent planted."
     requires: []
     objective: Guard every owner-side Git run on a policy worktree, check a read role's worktree at collect against the preparation baseline, and remove the return and temporary folders at discard.
-    writes: [src/core/, test/core/, test/radiant/source-contract.test.ts, docs/architecture/model.c4, docs/architecture/README.md, docs/architecture/generated/text-alternatives.md, docs/project/verification/]
+    writes: [src/core/, src/cli/text.ts, test/core/, test/cli.test.ts, test/radiant/source-contract.test.ts, docs/architecture/model.c4, docs/architecture/README.md, docs/architecture/generated/text-alternatives.md, docs/project/verification/]
     depends_on: []
     done_when: "bun run check passes with inert canaries unrun, and AC-4.1 to AC-4.5 are in the traceability table."
   - id: TC-0008.5
@@ -343,7 +366,7 @@ units:
     capability_reason: "Tier 3: replaces the owner's agy guard with Demerzel's and refuses agy write roles."
     requires: []
     objective: Install Demerzel's guard as agy's hook, drop the owner's guard and the TECBOT variables, refuse a write role routed to agy, skip agy for write units in routing, and report ended-without-return.
-    writes: [src/core/, src/herdr/, src/radiant/route.ts, src/radiant/dispatch.ts, test/core/, test/herdr/, test/radiant/, README.md, docs/architecture/model.c4, docs/architecture/README.md, docs/architecture/generated/text-alternatives.md, docs/project/verification/]
+    writes: [src/core/, src/herdr/, src/radiant/route.ts, src/radiant/dispatch.ts, src/cli/text.ts, test/core/, test/herdr/, test/radiant/, test/cli.test.ts, README.md, docs/architecture/model.c4, docs/architecture/README.md, docs/architecture/generated/text-alternatives.md, docs/project/verification/]
     depends_on: []
     done_when: "bun run check and the herdr scenario pass, AC-5.1 to AC-5.6 are in the traceability table, and the agy read-role smoke shows zero prompts."
   - id: TC-0008.6
@@ -352,7 +375,7 @@ units:
     capability_reason: "Tier 3: the tab's environment can carry credentials, and a repository's harness configuration can weaken the policy."
     requires: []
     objective: Send the environment allowlist line with TMPDIR and DEMERZEL_TASK before agent start, and refuse repository-harness-config at dispatch and before agent start.
-    writes: [src/core/, src/herdr/, test/core/, test/herdr/, test/radiant/source-contract.test.ts, docs/architecture/model.c4, docs/architecture/README.md, docs/architecture/generated/text-alternatives.md, docs/project/verification/]
+    writes: [src/core/, src/herdr/, test/core/, test/herdr/, test/radiant/source-contract.test.ts, README.md, docs/architecture/model.c4, docs/architecture/README.md, docs/architecture/generated/text-alternatives.md, docs/project/verification/]
     depends_on: []
     done_when: "bun run check and the herdr scenario pass, and AC-6.1 to AC-6.4 are in the traceability table."
   - id: TC-0008.7
@@ -361,7 +384,7 @@ units:
     capability_reason: "Tier 3: Codex's permission profile, hook trust and owner configuration exclusion are the hard layer for Codex tasks."
     requires: []
     objective: Launch Codex policy tasks with the Spec 2.7.4 profile, computed hook trust, the owner's hooks and MCP servers disabled, and the guard heartbeat postcondition.
-    writes: [src/core/, src/herdr/, test/core/, test/herdr/, README.md, docs/architecture/model.c4, docs/architecture/README.md, docs/architecture/generated/text-alternatives.md, docs/project/verification/]
+    writes: [src/core/, src/herdr/, test/core/, test/herdr/, test/cli.test.ts, README.md, docs/architecture/model.c4, docs/architecture/README.md, docs/architecture/generated/text-alternatives.md, docs/project/verification/]
     depends_on: []
     done_when: "bun run check and the herdr scenario pass, AC-7.1 to AC-7.6 are in the traceability table, and the Codex read and write role smokes show zero prompts."
   - id: TC-0008.8
@@ -379,7 +402,7 @@ units:
     capability_reason: "Tier 3: version and legacy refusals keep an unprobed harness or old permissions from launching."
     requires: []
     objective: Refuse harness-version and legacy-task, and add the policy checks and deprecated agy key warnings to doctor.
-    writes: [src/core/, src/herdr/, src/radiant/doctor.ts, src/cli/, test/core/, test/herdr/, test/radiant/, test/cli.test.ts, README.md, docs/architecture/model.c4, docs/architecture/README.md, docs/architecture/generated/text-alternatives.md, docs/project/verification/]
+    writes: [src/core/, src/herdr/, src/cli/, test/core/, test/herdr/, test/radiant/, test/cli.test.ts, README.md, docs/architecture/model.c4, docs/architecture/README.md, docs/architecture/generated/text-alternatives.md, docs/project/verification/]
     depends_on: []
     done_when: "bun run check passes and AC-9.1 to AC-9.5 are in the traceability table."
   - id: TC-0008.10
@@ -416,7 +439,9 @@ Per unit:
    environment (unit 6), each harness's policy (units 7 and 8), `doctor`
    (unit 9), and the acceptance command (unit 10).
 
-Unit 1 adds, as its first commit and before any code commit:
+The orchestrator adds, before unit 1's Build is dispatched, either on
+`main` through a docs PR or as the first commit of unit 1's branch (no
+Build runs a harness, section 4):
 
 5. `docs/project/verification/<date>-tc-0008-1-probes.md`, the probe
    record: each of P1 to P11 with its question, the installed versions,
@@ -467,10 +492,12 @@ Spec says "task repository", this increment reads "the task's worktree"
 
 Probes (Spec 2.7.10):
 
-- [ ] R1.1. The probe record (output 5) is the unit's first commit, and
-  every probe of section 11, "Probes", has a recorded result before the
-  unit's first commit that changes `src/`. The code part starts only when
-  P3 and P4 (agy rows) and P5 passed, or the owner decided on a failure.
+- [ ] R1.1. The probe record (output 5) is committed by the orchestrator,
+  and every probe of section 11, "Probes", has a recorded result, before
+  the `radiant-dev` Build is dispatched and so before the unit's first
+  commit that changes `src/`. The Build starts only when P3 and P4 (agy
+  rows) and P5 passed, or the owner decided on a failure. The Build runs
+  no probe.
   A failed probe stops the units section 4 says it gates and goes to the
   owner before the next unit; it does not stop unit 1 unless it gates
   unit 1.
@@ -543,9 +570,10 @@ agy read-only profile (Spec 2.7.4, revision 0.27):
     starting with `tecbot`, case-insensitive (Q3).
 - [ ] R1.11. A policy agy task launches with exactly
   `--settings <logs/<id>/agy-settings.json> --model <id>` after `--`.
-  `prepare()` no longer records `mode`; `--mode plan` is passed only from a
-  legacy record's recorded preparation on `resume` (Spec 2.5, rows of
-  legacy tasks; Q4).
+  `prepare()` no longer records `mode` and `modelArgs` no longer reads it:
+  no `--mode` remains in `src/herdr/` (owner, section 18, decision 2).
+  A legacy agy task already running keeps the mode it was launched with,
+  since `resume` only sends to it (section 3).
 - [ ] R1.12. The absolute path pointers reach the backend through
   `LaunchPlan`, as data the core already holds (the request's pointers);
   the core still imports nothing from `src/radiant/`.
@@ -563,8 +591,11 @@ agy read-only profile (Spec 2.7.4, revision 0.27):
   `policy`, with `policy: 1`:
   - writable: in a write role, the worktree, the return folder, the
     temporary folder, and what a commit writes in the main repository's
-    `.git` (its `objects`, the task branch's ref and log, and the task's
-    `worktrees/<name>` folder; Spec 2.7, increment 18 paragraph); in a read
+    `.git` (its `objects`, the task branch's ref and log, each with its
+    `.lock` sibling, under the branch's full name, slashes included, and
+    the task's `worktrees/<name>` folder; Spec 2.7, increment 18
+    paragraph). The research record shows a commit failing with `cannot
+    lock ref` without the `.lock` grant. In a read
     role, only the return and temporary folders;
   - unreadable: the list of Spec 2.7.1, with `~` resolved against the
     recorded `HOME`, and the `.env*` pattern except `.env.example` under
@@ -575,9 +606,18 @@ agy read-only profile (Spec 2.7.4, revision 0.27):
   launch postcondition and `resume` compare it.
 - [ ] R2.3. `dispatch` refuses `policy-path`, with no effect, when the
   project registry, after every symlink, lies under `/tmp`,
-  `/private/tmp`, `/var/folders` or `/private/var/folders`.
+  `/private/tmp`, `/var/folders` or `/private/var/folders`. The list is a
+  core constant with Spec 2.7.1's values; by Q10, the command context may
+  carry a replacement list for tests only, never set by the CLI.
 - [ ] R2.4. agy's settings (unit 1) are built from the recorded sets, so the
-  sets and the settings cannot disagree.
+  sets and the settings cannot disagree; this changes `src/herdr/agy/`
+  and its tests.
+- [ ] R2.5. The core and herdr test sandboxes and the herdr scenario keep
+  dispatching policy tasks from their `os.tmpdir()` roots through Q10's
+  test-only list, and one test proves that the real list refuses that same
+  root. The smoke puts its state under `$HOME/workspaces/dz-smoke-*`, as
+  the research probes did, since it runs on the owner's Mac by the
+  orchestrator.
 
 ### Unit 3: Demerzel's guard
 
@@ -606,7 +646,9 @@ agy read-only profile (Spec 2.7.4, revision 0.27):
   core.hooksPath=<empty folder>`, sets `GIT_CONFIG_NOSYSTEM=1` and an
   explicit environment of `HOME`, `PATH` and `LANG` only (Spec 2.7.11).
 - [ ] R4.3. The core records `git status --porcelain` of the worktree at the
-  end of the preparation (Spec 2.6, step 7), and `collect` on a read-role
+  end of the preparation (Spec 2.6, step 7), also when the base commit
+  declares no preparation command, a case `src/core/commands/dispatch.ts:189`
+  skips today, and `collect` on a read-role
   policy task checks, after reading the return and before delivery, that
   `HEAD` is still the task branch at the base commit and the porcelain
   equals the recorded one; otherwise it fails the step as R1.8 does.
@@ -614,7 +656,8 @@ agy read-only profile (Spec 2.7.4, revision 0.27):
   `git worktree remove` without `--force`, and only after it succeeds
   removes `returns/<id>/` and `tmp/<id>/`, after checking that each real
   path is the expected folder inside the project registry and not a
-  symlink (Q6).
+  symlink (Q6). `src/cli/text.ts` names a refusal other than Git's in
+  text mode, instead of `discard refused by Git:`.
 
 ### Unit 5: agy on Demerzel's guard
 
@@ -633,8 +676,8 @@ agy read-only profile (Spec 2.7.4, revision 0.27):
   (section 2.7.4)" (Spec 3).
 - [ ] R5.4. A policy task whose agent is `done` or `idle` with the return
   absent is reported by `status` and `wait` as `report: absent` with the
-  diagnostic `ended-without-return` (Spec 2.7.4); Demerzel answers no
-  dialog.
+  diagnostic `ended-without-return` (Spec 2.7.4), in JSON and in text
+  mode; Demerzel answers no dialog.
 
 ### Unit 6: environment line and repository harness configuration
 
@@ -648,9 +691,12 @@ agy read-only profile (Spec 2.7.4, revision 0.27):
   when the base commit's tree holds any file Spec 2.7.6 lists, or, for
   Claude Code, the main checkout's working tree holds
   `.claude/settings.json` or `.claude/settings.local.json`; after the
-  preparation and before `agent start`, the same files found in the
-  worktree (tracked, untracked or ignored) or, for Claude Code, the main
-  checkout fail the launch with `launch-failed` and that reason.
+  preparation, before `backend.launch()` installs agy's
+  `.agents/hooks.json` and before `agent start`, the same files found in
+  the worktree (tracked, untracked or ignored) or, for Claude Code, the
+  main checkout fail the launch with `launch-failed` and that reason. The
+  smoke's project-hook postcondition case (`test/herdr/smoke.ts:294-306`)
+  now expects that refusal instead of reading a task record.
 
 ### Unit 7: Codex under the policy
 
@@ -662,8 +708,10 @@ agy read-only profile (Spec 2.7.4, revision 0.27):
   `mcp_servers.<name>.enabled=false` and one hook `enabled=false` per
   entry of the owner's Codex configuration, listed outside the sandbox and
   recorded. Plugins follow P9's result.
-- [ ] R7.2. The settings Demerzel passes are recorded with their SHA-256 and
-  checked at the launch postcondition and `resume`.
+- [ ] R7.2. The Codex settings Demerzel passes by `-c` are also written,
+  serialized, to a file under `logs/<id>/` (for example
+  `codex-settings.json`, Spec 2.7.4), whose SHA-256 is recorded before the
+  tab and checked at the launch postcondition and `resume`.
 - [ ] R7.3. The launch postcondition requires the guard's `SessionStart`
   heartbeat in `logs/<id>/guard.log`; without it the task goes to
   `launch-failed` before the request is sent.
@@ -686,11 +734,12 @@ agy read-only profile (Spec 2.7.4, revision 0.27):
   `--version` argv before the first effect, and refuses `harness-version`
   below Spec 2.7.8's minimum or when the reply does not parse.
 - [ ] R9.2. `resume` refuses `legacy-task` for a task without `policy`
-  (Spec 2.7.9); the legacy `--mode plan` branch of R1.11 is then
-  unreachable and is removed.
+  (Spec 2.7.9).
 - [ ] R9.3. `doctor` adds, per harness, the checks of Spec 2.7.8, warns
   when a harness is newer than the version acceptance last ran on, and
-  warns naming each deprecated `herdr.launch.agy` key present.
+  warns naming each deprecated `herdr.launch.agy` key present. It drops the
+  `agy-shim` check (`src/cli/doctor.ts:181`), as Spec 4 says since
+  revision 0.27.
 
 ### Unit 10: acceptance
 
@@ -771,8 +820,7 @@ DEMERZEL_RADIANT_ROOT=<radiant> bun run scenario:herdr
 PYTHONDONTWRITEBYTECODE=1 python3 <radiant>/validators/check_project.py .
 PYTHONDONTWRITEBYTECODE=1 python3 <radiant>/validators/check_contract.py docs/project/contracts/TC-0008-harness-permission-policy.md --profile docs/project/ENGINEERING-PROFILE.md
 npx --yes likec4@1.61.1 validate docs/architecture
-npx --yes likec4@1.61.1 export json --pretty --skip-layout   (then check-model.ts on the export, docs/architecture/verification.md)
-ARCHITECTURE_SYSTEMS_ROOT=<architecture-systems> docs/architecture/tools/text-alternatives.sh --check
+ARCHITECTURE_SYSTEMS_ROOT=<architecture-systems> docs/architecture/tools/text-alternatives.sh --check   (also runs verify-theme.ts, the JSON export and check-model.ts)
 .github/tests/architecture-drift.test.sh
 bun .github/scripts/architecture-drift.ts <entry commit> HEAD
 git diff --check <entry commit>
@@ -807,7 +855,7 @@ can run with `codex sandbox` and no model.
 | P2 | yes | approval of the run | none beyond the decoys | unit 8 |
 | P3 | yes, per harness | approval of the run | none beyond the decoys | units 1 (agy row), 3, 7, 8 |
 | P4 | yes, per harness | **present** | a synthetic item created in, and removed from, the owner's login Keychain; a synthetic SSH agent socket (a listener, never the owner's agent); synthetic credential files; each with a positive control outside the sandbox and a missing-item control | units 1 (agy row), 7, 8 |
-| P5 | yes | **approval**: telling whether the owner's global agy settings merge into `--settings` needs a marker in `~/.gemini/antigravity-cli/settings.json`, with a backup and restore, unless a temporary `HOME` keeps agy authenticated | `~/.gemini/antigravity-cli/settings.json` | unit 1 |
+| P5 | yes | **present** when it changes the owner's global agy settings or runs agy interactively, which the URL part likely needs (D and D0); approval otherwise. Telling whether the owner's global agy settings merge into `--settings` needs a marker in `~/.gemini/antigravity-cli/settings.json`, with a backup and restore, unless a temporary `HOME` keeps agy authenticated | `~/.gemini/antigravity-cli/settings.json` | unit 1 |
 | P6 | yes | **present**: interactive agy through herdr, guard healthy, absent and timed out | none beyond the decoys | unit 5 |
 | P7 | yes, per harness | approval of the run | reads the owner's personal instruction files (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, agy's equivalent) through each harness, no change | units 7, 8 |
 | P8 | only if `agent start` sends nothing; starting a harness may load it | **present**: through herdr, `zsh` and `bash` tab shells | synthetic markers in an isolated herdr server's environment; never session `lab` | unit 6 |
@@ -926,9 +974,9 @@ its traceability table.
 
 Unit 1:
 
-- [ ] AC-1.1. The probe record exists with P1 to P11 and the pre-contract
-  evidence; `git log` shows its results commit before the first commit
-  that changes `src/`; P3 and P4 (agy rows) and P5 passed (R1.1).
+- [ ] AC-1.1. The orchestrator's probe record exists with P1 to P11 and
+  the pre-contract evidence; `git log` shows it before the unit's first
+  commit that changes `src/`; P3 and P4 (agy rows) and P5 passed (R1.1).
 - [ ] AC-1.2. A policy agy read task's settings file equals, byte for byte,
   the object of R1.10 built from the test's paths, with
   `herdr.launch.agy.trusted_workspaces` set to two other folders and
@@ -936,9 +984,9 @@ Unit 1:
   `allowNonWorkspaceAccess` is omitted or `true`, if `command(*)` leaves
   `deny`, or if a configured workspace is trusted.
 - [ ] AC-1.3. Its argv after `--` is exactly
-  `--settings <file> --model <id>`; a legacy record whose preparation holds
-  `mode: "plan"` still resumes with `--mode plan` (R1.11). This replaces
-  AC-agy-4 of `test/herdr/agy.test.ts`.
+  `--settings <file> --model <id>` for a read role, and no `--mode` remains
+  in `src/herdr/` (R1.11). This replaces AC-agy-4 of
+  `test/herdr/agy.test.ts`.
 - [ ] AC-1.4. The guard state file and the tab variable say auto-approve is
   off with `auto_approve_allowlist: true` configured (R1.13).
 - [ ] AC-1.5. `dispatch` of an agy task records `policy: 1`, creates both
@@ -975,6 +1023,9 @@ Unit 2:
   folder and through a symlink into one; it is in the AC6 table.
 - [ ] AC-2.4. The agy settings of AC-1.2 still pass, now built from the
   sets.
+- [ ] AC-2.5. The suites and the herdr scenario pass with their
+  `os.tmpdir()` roots through the test-only list, and a test shows the
+  real list refusing that root (R2.5).
 
 Unit 3:
 
@@ -1025,8 +1076,12 @@ Unit 6:
   environment is absent from the pane after the line, and `TMPDIR` is the
   task's folder.
 - [ ] AC-6.3. Each file of Spec 2.7.6 in the base tree refuses
-  `repository-harness-config` with no effect, naming every file found;
-  one created by the preparation fails the launch before `agent start`.
+  `repository-harness-config` with no effect, naming every file found; so
+  does a `.claude/settings.json` or `.claude/settings.local.json` in the
+  main checkout's working tree, tracked or not, for a Claude Code task.
+  One created by the preparation, in the worktree or, for Claude Code, in
+  the main checkout, fails the launch before `backend.launch()` and
+  `agent start`.
 - [ ] AC-6.4. `repository-harness-config` is in the AC6 table.
 
 Unit 7:
@@ -1037,7 +1092,7 @@ Unit 7:
 - [ ] AC-7.2. The computed `trusted_hash` equals the value Codex computed
   for a known hook, recorded in the probe record.
 - [ ] AC-7.3. No heartbeat fails the launch before the request.
-- [ ] AC-7.4. A changed settings value fails `resume`.
+- [ ] AC-7.4. A changed Codex settings file under `logs/<id>/` fails `resume`.
 - [ ] AC-7.5. No bypass flag appears in any Codex argv.
 - [ ] AC-7.6. The Codex smokes pass.
 
@@ -1058,9 +1113,10 @@ Unit 9:
 - [ ] AC-9.2. `resume` of a task without `policy` refuses `legacy-task`;
   `status`, `wait`, `collect` and `close` keep working on it.
 - [ ] AC-9.3. `doctor` reports each check of Spec 2.7.8 and each deprecated
-  agy key present.
+  agy key present, and no longer reports `agy-shim`.
 - [ ] AC-9.4. `harness-version` and `legacy-task` are in the AC6 table.
-- [ ] AC-9.5. No `--mode` remains in `src/herdr/`.
+- [ ] AC-9.5. Every `status`, `wait`, `collect` and `close` path keeps
+  working on a legacy task whose recorded preparation holds `mode`.
 
 Unit 10:
 
@@ -1190,6 +1246,10 @@ Known limitations, to record in the reports:
    profile in slice 1." **Contract impact:** section 4, unit TC-0008.1;
    R1.1 to R1.13; AC-1.1 to AC-1.10. The contract author did not read the
    card itself; the orchestrator confirms the quote at activation.
+2. **2026-12-12, as relayed by the orchestrator with critique round 1:**
+   slice 1 removes `--mode plan`. **Contract impact:** R1.11, AC-1.3, Q4
+   withdrawn. The orchestrator confirms the source at activation, as for
+   decision 1.
 
 The owner decisions behind Spec 0.27 (the four rules, agy in read roles
 only, the return folder, the two increments) are recorded in Spec section
@@ -1222,14 +1282,10 @@ names; an answer different from the proposed one is a contract revision.
   policy agy tasks until unit 5, so the settings alone decide. Unit 1 also
   drops `toolPermission` and `ask`, which Spec 0.27's profile does not
   list and probes A to D did not use. Gates unit 1.
-- **Q4. `--mode plan` for legacy agy tasks.** The brief asks to remove
-  `--mode plan` from `src/herdr/backend.ts`, while Spec 2.5 keeps the old
-  rows for legacy tasks, and `resume` relaunches a legacy agy read task
-  from its recorded preparation, under the old permissive settings.
-  Removing it now would resume such a task without plan mode. Proposed: in
-  unit 1 no policy task gets `--mode`, and only a legacy record's recorded
-  `mode` keeps it; unit 9's `legacy-task` makes that branch unreachable and
-  removes it. Gates unit 1.
+- **Q4. Withdrawn in revision 2.** Its premise, that `resume` relaunches
+  a legacy agy task, was wrong (critique B1): `resume` only sends to a
+  running agent. Unit 1 removes `--mode plan`, as the owner decided
+  (decision 2).
 - **Q5. Spec 2.7.11 on a worktree.** Its allowlist reads the task
   repository's `.git/config`, but a worktree shares the main repository's
   `config`, which holds the owner's remotes and is outside a policy task's
@@ -1251,8 +1307,20 @@ names; an answer different from the proposed one is a contract revision.
   does, the `.agents/` part of 2.7.6 moves into unit 1 by a contract
   revision. Gates unit 1's code.
 - **Q8. #100.** Proposed: unit 1 refs #100, and unit 5 closes it, once a
-  session that ends at a dialog is reported `ended-without-return`.
+  session that ends at a dialog is reported `ended-without-return`. Gates
+  unit 1 (its PR body).
 - **Q9. Unit 1's size.** About 600 lines of `src/` and `test/`. Proposed:
   keep the owner's grouping, and if the count passes about 700, split
   delivery into a unit 1b as section 4 says, rather than move the probes
-  or the profile out.
+  or the profile out. Gates unit 1.
+- **Q10. Test registries under `policy-path`.** R2.3 refuses a registry
+  under a shared temporary folder, and every test sandbox and the herdr
+  scenario put theirs under `os.tmpdir()`. Moving them under the real
+  `HOME` would break the rule that no test sees it, and Linux CI has no
+  other writable root that is not `/tmp`. Proposed: the shared-folder list
+  is a core constant; the command context may carry a replacement list for
+  tests only, the CLI never sets it, and one test shows the real list
+  refusing the sandbox root (R2.3, R2.5). The smoke, run by the
+  orchestrator, uses `$HOME/workspaces/dz-smoke-*`. Alternative: a test
+  root such as `$RUNNER_TEMP` on CI and one under `$HOME` locally, which
+  touches the owner's `HOME` from `bun run check`. Gates unit 2.
