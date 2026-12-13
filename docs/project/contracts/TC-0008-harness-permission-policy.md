@@ -2,7 +2,15 @@
 
 **Contract ID:** `TC-0008`\
 **Template version:** `0.4`\
-**Contract revision:** 2, 2026-12-12. Template 0.4 is the current
+**Contract revision:** 3, 2026-12-12. Revision 3 applies the four Copilot
+threads of PR #117, all accepted: unit 1 now records the policy sets and
+refuses `policy-path`, which Spec 2.3 and 2.7.1 require of any policy
+task, and to keep it reviewable `collect`'s delivery becomes unit 2, put to
+the owner in Q9; agy's read grants take only the Radiant checkout, never
+an arbitrary absolute pointer, and deny every unreadable path a grant
+contains; and unit 1's entry condition accepts an owner decision on a
+failed probe, as R1.1 does. Requirement and criterion numbers are kept
+from revision 2; section 4 says which unit carries each. Template 0.4 is the current
 `templates/task-contract.md` at the pin. Revision 1 received the
 cross-vendor critique of `agy` in `gemini-4-neon-high`, role
 `radiant-grill`: verdict CHANGES REQUESTED, with two blockers, six majors
@@ -11,7 +19,7 @@ accepted all eleven; revision 2 applies them before any Build. B1 removes
 `--mode plan` outright in unit 1, as the owner decided, since `resume`
 never relaunches an agent; Q4 is withdrawn. B2 is accepted with a
 different fix for the test registries, put to the owner as Q10
-([critique](../verification/2026-12-12-tc-0008-grill.md))\
+([critique and review](../verification/2026-12-12-tc-0008-grill.md))\
 **Project:** `demerzel`\
 **Iteration:** Plan 0.24, increment 18, "Harness permission policy, first
 phase", for
@@ -298,8 +306,8 @@ not change.
 
 | Unit | Title | Spec | Probes it needs | `src` | `test` | Entry condition |
 | --- | --- | --- | --- | --- | --- | --- |
-| TC-0008.1 | Probes, return folder, agy read-only profile | 2.7.10, 2.7.3, 2.7.4 agy settings and argv, 2.2 | P3 and P4 agy rows, P5 | ~250 | ~350 | owner approval; Q1 to Q3, Q7, Q8 and Q9 answered; installed harnesses at or above Spec 2.7.8's minimums; the orchestrator's probe record committed with every probe's result and P3 and P4 agy rows and P5 passed, before the `radiant-dev` Build is dispatched |
-| TC-0008.2 | Policy sets and `policy-path` | 2.7.1, 2.3 | none | ~150 | ~250 | unit 1 merged; Q10 answered |
+| TC-0008.1 | Probes, policy sets and `policy-path`, return folder, agy read-only profile | 2.7.10, 2.7.1, 2.3, 2.7.3 (all but delivery), 2.7.4 agy settings and argv, 2.2 | P3 and P4 agy rows, P5 | ~330 | ~420 | owner approval; Q1 to Q3 and Q7 to Q10 answered; installed harnesses at or above Spec 2.7.8's minimums; the orchestrator's probe record committed with every probe's result, and P3 and P4 agy rows and P5 each passed or decided by the owner on its failure, before the `radiant-dev` Build is dispatched |
+| TC-0008.2 | `collect` delivery | 2.7.3 (delivery), 4 (`collect`) | none | ~90 | ~180 | unit 1 merged |
 | TC-0008.3 | Demerzel's guard and its table | 2.7.5, 4 (`guard`) | P3 (rule 3's patterns) | ~250 | ~350 | unit 2 merged |
 | TC-0008.4 | Owner-side Git, read-role check, folder discard | 2.7.11, 2.7.3 (last bullet), 2.6 step 7, 4 (`collect`, `close`) | none | ~200 | ~350 | unit 3 merged; Q5 and Q6 answered |
 | TC-0008.5 | agy on Demerzel's guard, `harness-role`, `ended-without-return` | 2.7.4 agy hooks and postcondition, 2.7.9 agy keys, 3 | P6 | ~200 | ~300 | unit 4 merged |
@@ -309,23 +317,28 @@ not change.
 | TC-0008.9 | Versions, legacy tasks, `doctor` | 2.7.8, 2.7.9, 4 (`resume`, `doctor`) | none | ~200 | ~300 | unit 8 merged |
 | TC-0008.10 | Acceptance matrix | 7, item 15 (acceptance) | all | 0 | ~500 (the acceptance script) | unit 9 merged; Claude Code, Codex and agy authenticated |
 
-Unit 1 is at the 600-line line. If its count passes about 700, the Build
-stops and proposes a split that keeps the probe record, the return folder
-and the agy profile in one PR, as the owner decided; the candidate is to
-move `collect`'s delivery (R1.8) to a unit 1b right after it, which leaves
-a return that `collect` reads and reports but does not deliver until 1b.
+Since revision 3, unit 1 also carries R2.1 to R2.5, because Spec 2.3 and
+2.7.1 define a policy task by the sets it records before the first effect
+and by the `policy-path` refusal, and unit 1 is the first to create policy
+tasks (Copilot review of PR #117). To keep it reviewable, `collect`'s
+delivery (R1.8, AC-1.8) moves to unit 2, the split revision 2 named as the
+fallback. Until unit 2, `collect` on a policy task reads and records the
+return and returns its content, but delivers nothing. Unit 1 is still
+above the ~600-line aim, at about 750; the Build stops (`HOLD`) past about
+850. Moving delivery out of slice 1 changes the owner's grouping, so it is
+put to the owner as Q9.
 
 ```yaml radiant-units
 units:
   - id: TC-0008.1
     role: radiant-dev
     capability: deep
-    capability_reason: "Tier 3: sets agy's read-only profile and the return folder, where a missing deny or an omitted key is a silent escape."
+    capability_reason: "Tier 3: sets the policy sets, agy's read-only profile and the return folder, where a missing deny or an omitted key is a silent escape."
     requires: []
-    objective: With the orchestrator's probe record already committed, move the return file of agy tasks to a return folder outside the worktree with collect delivering it, and launch agy with the Spec 0.27 read-only profile without --mode plan.
+    objective: With the orchestrator's probe record already committed, record each agy policy task's sets and refuse policy-path, move its return file to a return folder outside the worktree that collect reads, and launch agy with the Spec 0.27 read-only profile without --mode plan.
     writes: [src/core/, src/herdr/, src/cli/text.ts, test/core/, test/herdr/, test/radiant/, test/cli.test.ts, README.md, docs/architecture/model.c4, docs/architecture/README.md, docs/architecture/generated/text-alternatives.md, docs/project/verification/]
     depends_on: []
-    done_when: "The probe record precedes the first code commit with P3 and P4 agy rows and P5 passed, bun run check and the herdr scenario pass, AC-1.1 to AC-1.10 are in the traceability table, and the agy read-role smoke shows zero prompts and a delivered return."
+    done_when: "The probe record precedes the first code commit with P3 and P4 agy rows and P5 each passed or decided by the owner, bun run check and the herdr scenario pass, AC-1.1 to AC-1.7, AC-1.9, AC-1.10 and AC-2.1 to AC-2.5 are in the traceability table, and the agy read-role smoke shows zero prompts and the return in its return folder."
 ```
 
 Planned entries for the later units, each moved into the block above at
@@ -336,12 +349,12 @@ units:
   - id: TC-0008.2
     role: radiant-dev
     capability: deep
-    capability_reason: "Tier 3: the writable and unreadable sets are what every harness profile and the guard enforce."
+    capability_reason: "Tier 3: delivery writes into the owner's checkout from a file an agent wrote."
     requires: []
-    objective: Compute and record each policy task's writable, unreadable and network sets before the first effect, write logs/<id>/policy.json, and refuse policy-path.
-    writes: [src/core/, src/herdr/, test/core/, test/herdr/, test/cli.test.ts, test/radiant/, docs/architecture/model.c4, docs/architecture/README.md, docs/architecture/generated/text-alternatives.md, docs/project/verification/]
+    objective: Deliver a policy task's return from its return folder to returnPath in the caller checkout, atomically, refusing symlinks, paths outside the checkout and destinations Git does not ignore.
+    writes: [src/core/, src/cli/text.ts, test/core/, test/cli.test.ts, README.md, docs/architecture/model.c4, docs/architecture/README.md, docs/architecture/generated/text-alternatives.md, docs/project/verification/]
     depends_on: []
-    done_when: "bun run check and the herdr scenario pass, and AC-2.1 to AC-2.5 are in the traceability table."
+    done_when: "bun run check passes, AC-1.8 is in the traceability table, and the agy read-role smoke shows the return delivered to .radiant/reports."
   - id: TC-0008.3
     role: radiant-dev
     capability: deep
@@ -508,7 +521,7 @@ Policy tasks in this unit:
   `policy: 1` (Spec 2.3) from before the first effect. Claude Code and
   Codex tasks stay legacy, with no `policy`, until units 7 and 8, so their
   launch, return and `collect` do not change here (Q2). The writable,
-  unreadable and network sets enter the record in unit 2.
+  unreadable and network sets enter the record in the same unit (R2.1).
 
 Return folder and delivery (Spec 2.7.3, 2.2):
 
@@ -528,11 +541,12 @@ Return folder and delivery (Spec 2.7.3, 2.2):
 - [ ] R1.6. `collect` on a policy task reads the return through one
   descriptor opened with `O_NOFOLLOW`, checks with `fstat` that it is a
   regular file, and uses only the bytes read through it (Spec 2.7.3).
-- [ ] R1.7. In this unit `collect` on a policy task runs, in order, under
-  the task lock: read (R1.6); deliver (R1.8); record `collected` with the
-  digest and the delivery path. The read-role check of Spec 4 joins in
-  unit 4; bringing the branch back is increment 19.
-- [ ] R1.8. Delivery writes to `<caller checkout>/<returnPath>`, the caller
+- [ ] R1.7. `collect` on a policy task runs, in order, under the task
+  lock: read (R1.6); deliver (R1.8, from unit 2); record `collected` with
+  the digest and, from unit 2, the delivery path. In unit 1 it returns the
+  content read and the return folder's path. The read-role check of Spec 4
+  joins in unit 4; bringing the branch back is increment 19.
+- [ ] R1.8. Unit 2. Delivery writes to `<caller checkout>/<returnPath>`, the caller
   checkout being `git rev-parse --show-toplevel` where `collect` runs: a
   temporary file in the destination folder, then a rename over the
   destination; missing parent folders are created inside the checkout. It
@@ -559,13 +573,15 @@ agy read-only profile (Spec 2.7.4, revision 0.27):
     `herdr.launch.agy.trusted_workspaces` is ignored (Spec 2.7.9);
   - `permissions.allow`: `read_file` on the worktree, the return folder,
     the temporary folder, the main repository's `objects` folder (real
-    path) and each absolute path pointer of the request (for a Radiant
-    unit, the Radiant checkout); `write_file` on the return folder and the
-    temporary folder;
+    path) and, for a Radiant unit, the Radiant checkout at the pin, from
+    the request's `radiant-root` pointer; no other pointer receives a
+    grant; `write_file` on the return folder and the temporary folder;
   - `permissions.deny`: `command(*)`, `read_url(*)`, `execute_url(*)`,
     `mcp(*)`; `write_file` on the worktree, `/tmp` and `/private/tmp`; and
-    `read_file` on the `.env*` files except `.env.example` under the
-    worktree, in the form P3 proves agy applies;
+    `read_file` on each path of the unreadable set (R2.1) that a read grant
+    contains, the Radiant checkout included, and on the `.env*` files
+    except `.env.example` under the worktree, in the form P3 proves agy
+    applies (Spec 2.7.4);
   - no `ask`, no `toolPermission`, no `command(...)` allow, and no key
     starting with `tecbot`, case-insensitive (Q3).
 - [ ] R1.11. A policy agy task launches with exactly
@@ -574,9 +590,11 @@ agy read-only profile (Spec 2.7.4, revision 0.27):
   no `--mode` remains in `src/herdr/` (owner, section 18, decision 2).
   A legacy agy task already running keeps the mode it was launched with,
   since `resume` only sends to it (section 3).
-- [ ] R1.12. The absolute path pointers reach the backend through
-  `LaunchPlan`, as data the core already holds (the request's pointers);
-  the core still imports nothing from `src/radiant/`.
+- [ ] R1.12. The Radiant checkout reaches the backend through `LaunchPlan`
+  as the path of the request's `radiant-root` pointer, data the core
+  already holds; the core still imports nothing from `src/radiant/`. Spec
+  2.2 accepts any existing absolute path as a pointer, so a pointer is
+  never a read grant by itself.
 - [ ] R1.13. Until unit 5, the owner's guard stays installed for agy as
   TC-0006 installs it, with auto-approve always off: the guard state file
   holds `{ "autoApproveAllowlist": false }` and the tab gets
@@ -584,7 +602,9 @@ agy read-only profile (Spec 2.7.4, revision 0.27):
   (Spec 2.7.9; Q3). The settings and hooks digests are still recorded
   through `onPreparation` and checked at launch and `resume`.
 
-### Unit 2: policy sets and `policy-path`
+### Unit 1, continued: policy sets and `policy-path`
+
+Numbered R2 since revision 2; carried by unit 1 since revision 3.
 
 - [ ] R2.1. Before the first effect, `dispatch` computes the three sets of
   Spec 2.7.1 for a policy task and records them in `recorded` under
@@ -609,7 +629,7 @@ agy read-only profile (Spec 2.7.4, revision 0.27):
   `/private/tmp`, `/var/folders` or `/private/var/folders`. The list is a
   core constant with Spec 2.7.1's values; by Q10, the command context may
   carry a replacement list for tests only, never set by the CLI.
-- [ ] R2.4. agy's settings (unit 1) are built from the recorded sets, so the
+- [ ] R2.4. agy's settings (R1.10) are built from the recorded sets, so the
   sets and the settings cannot disagree; this changes `src/herdr/agy/`
   and its tests.
 - [ ] R2.5. The core and herdr test sandboxes and the herdr scenario keep
@@ -876,13 +896,14 @@ Demerzel's guard in unit 5's smoke.
 ### Focused verification, per unit
 
 - Unit 1: the exact settings bytes for a read role, built from a fixture
-  plan, compared whole; the argv; the folders created before the first
-  herdr call in the fake herdr log; delivery with the destination and each
+  plan, compared whole, with an absolute pointer to a decoy under an
+  unreadable path receiving no grant; the argv; the folders created before
+  the first herdr call in the fake herdr log. Unit 2: delivery with the destination and each
   parent as a symlink, outside the checkout, not ignored, and the return
   swapped for a symlink between the presence check and the read; an
   interruption between the temporary file and the rename leaves the
   destination absent or whole.
-- Unit 2: the sets for each role and harness, compared whole; `policy-path`
+- Unit 1: the sets for each role and harness, compared whole; `policy-path`
   through each shared folder and through a symlink into one.
 - Unit 3: the guard table, one row per command, role, payload format and
   expected decision, with chains, quoting and unparseable payloads; secret
@@ -907,10 +928,11 @@ code. At least:
 - unit 1: `allowNonWorkspaceAccess` omitted; `command(*)` removed from
   `deny`; a configured trusted workspace kept; `--mode plan` or `ask`
   emitted for a policy task; the return read by path instead of through
-  the descriptor; delivery through a symlinked parent; delivery without
+  the descriptor; every absolute pointer granted for reading; a read role
+  given the worktree as writable; a symlinked registry under
+  `/private/tmp` let through;
+- unit 2: delivery through a symlinked parent; delivery without
   `check-ignore`; delivery written in place instead of renamed;
-- unit 2: a read role given the worktree as writable; a symlinked registry
-  under `/private/tmp` let through;
 - unit 3: the guard answering `allow` on agy; rule 1 failing open; the
   command text written to the log;
 - unit 4: `core.fsmonitor` left on; the porcelain check skipped;
@@ -936,8 +958,9 @@ With the owner present, through `bun run smoke:herdr` on a throwaway
 `DEMERZEL_SMOKE_REPO`, after the unit's PR is green:
 
 - unit 1 and unit 5: agy, one read role (`DEMERZEL_SMOKE_ROLE=radiant-grill`):
-  zero prompts, the return written in the return folder and delivered by
-  `collect` to `.radiant/reports/<unit>.md`, the worktree's status clean,
+  zero prompts, the return written in the return folder and read by
+  `collect` (from unit 2 on, delivered to `.radiant/reports/<unit>.md`;
+  unit 2 reruns this smoke), the worktree's status clean,
   and no new file outside the return and temporary folders (a listing of
   the scratch tree before and after). Unit 1 still needs a
   `DEMERZEL_SMOKE_CONFIG` with `herdr.launch.agy.guard_dir`; unit 5 does
@@ -976,13 +999,15 @@ Unit 1:
 
 - [ ] AC-1.1. The orchestrator's probe record exists with P1 to P11 and
   the pre-contract evidence; `git log` shows it before the unit's first
-  commit that changes `src/`; P3 and P4 (agy rows) and P5 passed (R1.1).
+  commit that changes `src/`; P3 and P4 (agy rows) and P5 each passed or
+  carry the owner's recorded decision on the failure (R1.1).
 - [ ] AC-1.2. A policy agy read task's settings file equals, byte for byte,
   the object of R1.10 built from the test's paths, with
   `herdr.launch.agy.trusted_workspaces` set to two other folders and
   `auto_approve_allowlist: true` in the configuration. The test fails if
   `allowNonWorkspaceAccess` is omitted or `true`, if `command(*)` leaves
-  `deny`, or if a configured workspace is trusted.
+  `deny`, if a configured workspace is trusted, or if a request with an
+  absolute pointer to a decoy under an unreadable path grants it.
 - [ ] AC-1.3. Its argv after `--` is exactly
   `--settings <file> --model <id>` for a read role, and no `--mode` remains
   in `src/herdr/` (R1.11). This replaces AC-agy-4 of
@@ -1000,7 +1025,7 @@ Unit 1:
 - [ ] AC-1.7. `collect` delivers the bytes it read through the descriptor:
   a return replaced by a symlink to a decoy after the presence check is not
   followed, and the decoy's bytes never reach the destination (R1.6).
-- [ ] AC-1.8. `collect` refuses delivery, exit `1`, lifecycle unchanged,
+- [ ] AC-1.8. Unit 2. `collect` refuses delivery, exit `1`, lifecycle unchanged,
   the step in the history and no byte written, for each of: destination a
   symlink, a parent a symlink, a destination resolving outside the
   checkout, a destination not ignored; it delivers to a missing parent
@@ -1012,7 +1037,7 @@ Unit 1:
   architecture checks pass with UC-DMZ-01, UC-DMZ-02 and UC-DMZ-03
   updated.
 
-Unit 2:
+Unit 1, policy sets (numbered AC-2 since revision 2):
 
 - [ ] AC-2.1. The sets for a read and a write role equal R2.1's lists, with
   `~` from the recorded `HOME`.
@@ -1133,7 +1158,7 @@ And, per unit:
 - [ ] the read-only paths did not change against the entry commit;
 - [ ] the independent critique was done and each objection accepted with a
   fix or declined with a reason;
-- [ ] the smoke was recorded, for units 1, 5, 7 and 8;
+- [ ] the smoke was recorded, for units 1, 2, 5, 7 and 8;
 - [ ] relevant limitations are recorded in the report;
 - [ ] the final evidence was read, not just presumed from the exit code.
 
@@ -1229,6 +1254,9 @@ Known limitations, to record in the reports:
 - in an interactive agy session, a call the settings deny can still open a
   dialog (research addendum); herdr reports it `done`, and until unit 5
   `status` does not name it `ended-without-return`;
+- `collect` on a policy task reads the return but does not deliver it
+  until unit 2; the orchestrator writes the report from the returned
+  content in between;
 - `collect` on a read role does not check the worktree until unit 4;
 - return and temporary folders are not removed at discard until unit 4.
 
@@ -1270,9 +1298,8 @@ names; an answer different from the proposed one is a contract revision.
   Code and Codex before their profiles land would make them write outside
   their worktree under their current permissions, which can open a
   prompt. Proposed: only agy tasks become policy tasks in unit 1; Codex in
-  unit 7, Claude Code in unit 8. Unit 1 records `policy: 1` without the
-  three sets, which unit 2 adds, although Spec 2.3 says a policy task
-  records both. Gates unit 1.
+  unit 7, Claude Code in unit 8. Unit 1 records `policy: 1` with its
+  three sets, as Spec 2.3 says. Gates unit 1.
 - **Q3. The owner's agy guard during units 1 to 4.** It stays installed,
   with auto-approve forced off, because an `allow` from a hook can
   override a settings deny on agy (Spec 2.7.5). Whether the owner's guard
@@ -1309,10 +1336,15 @@ names; an answer different from the proposed one is a contract revision.
 - **Q8. #100.** Proposed: unit 1 refs #100, and unit 5 closes it, once a
   session that ends at a dialog is reported `ended-without-return`. Gates
   unit 1 (its PR body).
-- **Q9. Unit 1's size.** About 600 lines of `src/` and `test/`. Proposed:
-  keep the owner's grouping, and if the count passes about 700, split
-  delivery into a unit 1b as section 4 says, rather than move the probes
-  or the profile out. Gates unit 1.
+- **Q9. Unit 1's size and delivery.** Since revision 3 unit 1 also
+  records the sets and refuses `policy-path`, which Spec 2.3 and 2.7.1
+  require of the policy tasks it creates. With delivery it would reach
+  about 1,000 lines of `src/` and `test/`. Proposed: delivery (R1.8, part of
+  Spec 2.7.3) moves to unit 2, leaving unit 1 at about 750, and until unit
+  2 `collect` returns a policy task's content without delivering it. This
+  changes the owner's slice 1 grouping, which named the return folder
+  (2.7.3). Alternative: one unit 1 of about 1,000 lines with delivery in
+  it. Gates unit 1.
 - **Q10. Test registries under `policy-path`.** R2.3 refuses a registry
   under a shared temporary folder, and every test sandbox and the herdr
   scenario put theirs under `os.tmpdir()`. Moving them under the real
@@ -1323,4 +1355,5 @@ names; an answer different from the proposed one is a contract revision.
   refusing the sandbox root (R2.3, R2.5). The smoke, run by the
   orchestrator, uses `$HOME/workspaces/dz-smoke-*`. Alternative: a test
   root such as `$RUNNER_TEMP` on CI and one under `$HOME` locally, which
-  touches the owner's `HOME` from `bun run check`. Gates unit 2.
+  touches the owner's `HOME` from `bun run check`. Gates unit 1, which
+  carries `policy-path` since revision 3.
